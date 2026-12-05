@@ -30,7 +30,7 @@ export function ToastBanner({ toast, onClose }: ToastBannerProps) {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-4 right-4 left-4 sm:left-auto sm:max-w-md z-[120] px-4 py-3 rounded-2xl border shadow-xl flex items-start gap-2.5 animate-fadeIn ${toneClass}`}
+      className={`fixed bottom-6 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] sm:w-auto sm:min-w-[300px] sm:max-w-md z-[120] px-4 py-3 rounded-2xl border shadow-xl flex items-start gap-2.5 animate-fadeIn pointer-events-none ${toneClass}`}
     >
       <Icon size={17} className="mt-0.5 flex-shrink-0" />
       <p className="text-xs sm:text-sm font-semibold leading-snug flex-1">{toast.message}</p>
@@ -38,7 +38,7 @@ export function ToastBanner({ toast, onClose }: ToastBannerProps) {
         type="button"
         onClick={onClose}
         aria-label="알림 닫기"
-        className="opacity-80 hover:opacity-100 p-0.5 cursor-pointer flex-shrink-0"
+        className="opacity-80 hover:opacity-100 p-0.5 cursor-pointer flex-shrink-0 pointer-events-auto"
       >
         <X size={15} />
       </button>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createLinkedTimeoutSignal,
   isAbortError,
   isQuotaOrRateLimitError,
   parseJsonResponse,
@@ -42,6 +43,21 @@ describe('Gemini client helpers, style presets & lazy curriculum loader', () => 
     expect(instruction).toContain('따뜻·격려형');
     expect(instruction).toContain('간결 (1~2문장)');
     expect(instruction).toContain('친구의 말에 귀를 기울이며');
+  });
+
+  it('combines external abort signal and timeout independently', async () => {
+    const ext = new AbortController();
+    const linkedByExt = createLinkedTimeoutSignal(ext.signal, 5000);
+    ext.abort();
+    expect(linkedByExt.signal.aborted).toBe(true);
+    expect(linkedByExt.didTimeout()).toBe(false);
+    linkedByExt.cleanup();
+
+    const linkedByTimeout = createLinkedTimeoutSignal(undefined, 20);
+    await new Promise((r) => setTimeout(r, 45));
+    expect(linkedByTimeout.signal.aborted).toBe(true);
+    expect(linkedByTimeout.didTimeout()).toBe(true);
+    linkedByTimeout.cleanup();
   });
 
   it('lazy-loads curriculum standards per grade bucket', async () => {

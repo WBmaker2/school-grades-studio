@@ -11,6 +11,7 @@ export interface GeminiRequestConfig {
   apiKey: string;
   model: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
   onStreamDelta?: (previewText: string) => void;
   onFallback?: (fromModel: string, toModel: string) => void;
   onModelUsage?: (model: string, wasFallback: boolean) => void;
@@ -167,6 +168,42 @@ async function withRetry<T>(
   }
 }
 
+export function createLinkedTimeoutSignal(
+  externalSignal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; didTimeout: () => boolean; cleanup: () => void } {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    const timeoutErr = new Error(`Request timed out after ${timeoutMs}ms`);
+    timeoutErr.name = 'TimeoutError';
+    controller.abort(timeoutErr);
+  }, timeoutMs);
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      clearTimeout(timerId);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
 async function executeStructuredInteraction(
   ai: GoogleGenAI,
   model: string,
@@ -175,17 +212,61 @@ async function executeStructuredInteraction(
   bailOnQuota: boolean,
   signal?: AbortSignal,
   onStreamDelta?: (preview: string) => void,
+  timeoutMs = 45000,
 ): Promise<GeminiStructuredResponse> {
   const rawText = await withRetry(
     async () => {
-      if (onStreamDelta) {
-        const stream = await ai.interactions.create(
+      // @google/genai SDK는 fetch_options.signal이 전달되면 자체 timeout_ms를 생략하므로
+      // 외부 중단 시그널과 타임아웃을 직접 결합해 항상 타임아웃과 중단이 모두 동작하도록 보장
+      const linked = createLinkedTimeoutSignal(signal, timeoutMs);
+      try {
+        if (onStreamDelta) {
+          const stream = await ai.interactions.create(
+            {
+              model,
+              input: userQuery,
+              system_instruction: finalSystemPrompt,
+              store: false,
+              stream: true,
+              generation_config: { thinking_level: getFastThinkingLevel(model) },
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: STRUCTURED_SCHEMA,
+              },
+            },
+            {
+              retries: { strategy: 'none' },
+              timeout_ms: timeoutMs,
+              fetch_options: { signal: linked.signal },
+            },
+          );
+          let acc = '';
+          for await (const event of stream) {
+            if (linked.didTimeout()) {
+              const tErr = new Error(`Request timed out after ${timeoutMs}ms`);
+              tErr.name = 'TimeoutError';
+              throw tErr;
+            }
+            if (signal?.aborted) {
+              const e = new Error('Aborted');
+              e.name = 'AbortError';
+              throw e;
+            }
+            if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+              acc += event.delta.text ?? '';
+              onStreamDelta(extractReadablePreview(acc));
+            }
+          }
+          return acc.trim();
+        }
+
+        const interaction = await ai.interactions.create(
           {
             model,
             input: userQuery,
             system_instruction: finalSystemPrompt,
             store: false,
-            stream: true,
             generation_config: { thinking_level: getFastThinkingLevel(model) },
             response_format: {
               type: 'text',
@@ -195,45 +276,21 @@ async function executeStructuredInteraction(
           },
           {
             retries: { strategy: 'none' },
-            timeout_ms: 45000,
-            fetch_options: signal ? { signal } : undefined,
+            timeout_ms: timeoutMs,
+            fetch_options: { signal: linked.signal },
           },
         );
-        let acc = '';
-        for await (const event of stream) {
-          if (signal?.aborted) {
-            const e = new Error('Aborted');
-            e.name = 'AbortError';
-            throw e;
-          }
-          if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
-            acc += event.delta.text ?? '';
-            onStreamDelta(extractReadablePreview(acc));
-          }
+        return interaction.output_text?.trim() || '';
+      } catch (err) {
+        if (linked.didTimeout()) {
+          const tErr = new Error(`Request timed out after ${timeoutMs}ms`);
+          tErr.name = 'TimeoutError';
+          throw tErr;
         }
-        return acc.trim();
+        throw err;
+      } finally {
+        linked.cleanup();
       }
-
-      const interaction = await ai.interactions.create(
-        {
-          model,
-          input: userQuery,
-          system_instruction: finalSystemPrompt,
-          store: false,
-          generation_config: { thinking_level: getFastThinkingLevel(model) },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: STRUCTURED_SCHEMA,
-          },
-        },
-        {
-          retries: { strategy: 'none' },
-          timeout_ms: 45000,
-          fetch_options: signal ? { signal } : undefined,
-        },
-      );
-      return interaction.output_text?.trim() || '';
     },
     { bailOnQuota, signal },
   );
@@ -257,6 +314,7 @@ export async function callGeminiStructured(
   const ai = new GoogleGenAI({ apiKey: trimmedKey });
   const finalSystemPrompt = `${systemPrompt}\n${GLOBAL_EVAL_RULES}`;
   const canFallback = config.model === PRIMARY_FREE_MODEL_ID;
+  const timeoutMs = config.timeoutMs ?? 45000;
 
   try {
     const res = await executeStructuredInteraction(
@@ -267,6 +325,7 @@ export async function callGeminiStructured(
       canFallback,
       config.signal,
       config.onStreamDelta,
+      timeoutMs,
     );
     config.onModelUsage?.(config.model, false);
     return res;
@@ -283,6 +342,7 @@ export async function callGeminiStructured(
           false,
           config.signal,
           config.onStreamDelta,
+          timeoutMs,
         );
         config.onModelUsage?.(FALLBACK_MODEL_ID, true);
         return fallbackRes;

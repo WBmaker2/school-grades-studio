@@ -74,8 +74,9 @@ export async function runNeisAuditFix(params: {
   mode: AuditFixMode;
   byteLimit?: number;
   warnings?: NeisWarning[];
+  onStreamDelta?: (preview: string) => void;
 }): Promise<string> {
-  const { config, gradeLevel, text, mode, byteLimit = 1500, warnings = [] } = params;
+  const { config, gradeLevel, text, mode, byteLimit = 1500, warnings = [], onStreamDelta } = params;
   const gradePrompt = GRADE_LEVEL_PROMPTS[gradeLevel] || '';
 
   let systemPrompt = '';
@@ -94,7 +95,15 @@ export async function runNeisAuditFix(params: {
     userQuery = `기존 문장: "${text}"\n도입부와 어휘가 겹치지 않는 새로운 표현으로 재작성하세요.`;
   }
 
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(
+    {
+      ...config,
+      timeoutMs: config.timeoutMs ?? 25000,
+      onStreamDelta: onStreamDelta ?? config.onStreamDelta,
+    },
+    userQuery,
+    systemPrompt,
+  );
   const fixed = response.result || response.list?.[0];
   if (!fixed) throw new Error('문장 보정 응답이 비어 있습니다.');
   return checkSpelling(fixed);

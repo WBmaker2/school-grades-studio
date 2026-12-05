@@ -136,6 +136,7 @@ export function useToolsActions(params: {
       setIsFixingBatch(true);
       setProgress({ active: true, label: '검수 문장 일괄 보정 중...', current: 0, total: targets.length });
       let fixedCount = 0;
+      let failedCount = 0;
 
       try {
         for (let i = 0; i < targets.length; i++) {
@@ -143,24 +144,49 @@ export function useToolsActions(params: {
           const isOver = getNeisByteLength(item.text) > byteLimit;
           const warns = checkNeisWarnings(item.text);
           const mode: AuditFixMode = isOver ? 'shorten' : warns.length > 0 ? 'sanitize' : 'dedup';
-          const fixed = await runNeisAuditFix({
-            config: { ...config, signal },
-            gradeLevel: storage.gradeLevel,
-            text: item.text,
-            mode,
-            byteLimit,
-            warnings: warns,
-          });
-          onApplyOne(item.id, fixed);
-          fixedCount++;
+          try {
+            const fixed = await runNeisAuditFix({
+              config: { ...config, signal, timeoutMs: 25000 },
+              gradeLevel: storage.gradeLevel,
+              text: item.text,
+              mode,
+              byteLimit,
+              warnings: warns,
+              onStreamDelta: (preview) =>
+                setProgress({
+                  active: true,
+                  label: `검수 문장 일괄 보정 중... (${i + 1}/${targets.length})`,
+                  current: fixedCount,
+                  total: targets.length,
+                  streamPreview: preview,
+                }),
+            });
+            onApplyOne(item.id, fixed);
+            fixedCount++;
+          } catch (itemErr) {
+            if (isAbortError(itemErr)) throw itemErr;
+            const msg = itemErr instanceof Error ? itemErr.message : '';
+            if (msg.includes('API 키')) throw itemErr;
+            failedCount++;
+          }
           setProgress({
             active: true,
-            label: `검수 문장 일괄 보정 중... (${fixedCount}/${targets.length})`,
-            current: fixedCount,
+            label: `검수 문장 일괄 보정 중... (${i + 1}/${targets.length})`,
+            current: fixedCount + failedCount,
             total: targets.length,
           });
         }
-        setToast({ type: 'success', message: `문제 문장 ${fixedCount}건을 일괄 보정했습니다.` });
+        if (failedCount > 0) {
+          setToast({
+            type: fixedCount > 0 ? 'info' : 'error',
+            message:
+              fixedCount > 0
+                ? `문제 문장 ${fixedCount}건 보정 완료 (${failedCount}건은 시간 초과 등으로 건너뜀)`
+                : `일괄 보정에 실패했습니다. (${failedCount}건 시간 초과 또는 오류)`,
+          });
+        } else {
+          setToast({ type: 'success', message: `문제 문장 ${fixedCount}건을 일괄 보정했습니다.` });
+        }
       } catch (err) {
         setToast({
           type: isAbortError(err) ? 'info' : 'error',
