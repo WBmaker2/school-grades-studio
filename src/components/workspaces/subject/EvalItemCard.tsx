@@ -80,7 +80,7 @@ export function EvalItemCard({
             title="엑셀·한글(hwpx)·워드(docx) 평가표 자동 인식 (개인정보 자동 차단)"
           >
             {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-            <span>평가표 업로드</span>
+            <span>평가표 불러오기</span>
           </button>
           <input
             ref={fileRef}
@@ -111,14 +111,14 @@ export function EvalItemCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
             <BookOpen size={14} className="text-indigo-500" />
-            <span>성취기준 선택 ({gradeLevel}학년군 2022 개정)</span>
+            <span>성취기준 선택 ({gradeLevel}학년군 교육과정)</span>
           </label>
           <button
             type="button"
             onClick={() => setShowStandardPicker((v) => !v)}
             className="text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
           >
-            {showStandardPicker ? '목록 접기' : '성취기준 찾아보기'}
+            {showStandardPicker ? '검색창 닫기' : '성취기준 검색·선택'}
           </button>
         </div>
 
@@ -195,7 +195,7 @@ export function EvalItemCard({
       {/* 세부 평가내용 */}
       <div className="space-y-1.5">
         <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-          세부 평가내용 · 관찰 활동
+          평가 과제 · 수업 관찰 내용
         </label>
         <textarea
           value={item.topic}
@@ -210,9 +210,9 @@ export function EvalItemCard({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-            수준별 인원수 및 번호 지정
+            수준별 인원 배정 및 번호 지정
           </span>
-          <span className="text-[11px] text-slate-400">번호 미입력 시 순서대로 자동 배치</span>
+          <span className="text-[11px] text-slate-400">번호를 비워두면 앞 번호부터 차례로 배치</span>
         </div>
         <div
           className={`grid grid-cols-2 ${

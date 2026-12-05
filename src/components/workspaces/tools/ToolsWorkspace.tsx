@@ -46,7 +46,7 @@ export function ToolsWorkspace(props: ToolsWorkspaceProps) {
             Sentence Utility Studio
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            {step === 'similar' ? '비슷한 문장 변환기' : '누가기록 분해 생성기'}
+            {step === 'similar' ? '유사 표현 다변화 도구' : '관찰 누가기록 세분화 도구'}
           </h2>
         </div>
         <SubStepSwitch
@@ -54,8 +54,8 @@ export function ToolsWorkspace(props: ToolsWorkspaceProps) {
           current={step}
           onChange={onStepChange}
           steps={[
-            { id: 'similar', label: '비슷한 문장 변환', badge: similarResults.length },
-            { id: 'cumulative', label: '누가기록 분해', badge: cumulativeResults.length },
+            { id: 'similar', label: '표현 다변화', badge: similarResults.length },
+            { id: 'cumulative', label: '누가기록 나누기', badge: cumulativeResults.length },
           ]}
         />
       </div>

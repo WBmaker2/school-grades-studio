@@ -20,12 +20,12 @@ export function BehaviorTagSelector({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            행동 특성 키워드 선택
+            학생 특성 태그 고르기
           </h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            1번 클릭: <span className="text-emerald-600 dark:text-emerald-400 font-bold">강조할 긍정 특성</span> ·
-            2번 클릭: <span className="text-amber-600 dark:text-amber-400 font-bold">보완이 필요한 특성</span> ·
-            3번 클릭: 해제
+            한 번 선택: <span className="text-emerald-600 dark:text-emerald-400 font-bold">강점 특성(+)</span> ·
+            두 번 선택: <span className="text-amber-600 dark:text-amber-400 font-bold">지도·보완 특성(△)</span> ·
+            세 번 선택: 선택 해제
           </p>
         </div>
         {selectedCount > 0 && (

@@ -138,7 +138,7 @@ export function SubjectResultView({
           onClick={onResetCopied}
           className="nav-utility-btn text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer"
         >
-          복사 표시 초기화
+          복사 체크 비우기
         </button>
       </div>
 
@@ -147,7 +147,7 @@ export function SubjectResultView({
         <div className="space-y-3">
           <div className="flex justify-between items-center gap-2">
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-              1. 방금 생성된 문장 (학생 번호별)
+              1. 생성된 평어 목록 (번호순)
             </h3>
             <button
               type="button"
@@ -155,7 +155,7 @@ export function SubjectResultView({
               className="bg-indigo-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs hover:bg-indigo-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <ArrowDownCircle size={15} />
-              <span>최종 저장소로 합치기</span>
+              <span>통합 보관함으로 합치기</span>
             </button>
           </div>
 
@@ -302,7 +302,7 @@ export function SubjectResultView({
         <div className="space-y-3">
           <div className="flex flex-wrap justify-between items-center gap-2">
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-              2. 최종 저장소 (학생별 통합)
+              2. 학생별 통합 보관함
             </h3>
             <div className="flex items-center gap-1.5">
               <button
@@ -316,7 +316,7 @@ export function SubjectResultView({
                 title="나이스 반화면 입력에 최적화된 원클릭 복사 리스트"
               >
                 <ClipboardCheck size={13} />
-                <span>나이스 복붙 모드</span>
+                <span>나이스 빠른 복사</span>
               </button>
               <button
                 type="button"
@@ -427,9 +427,9 @@ export function SubjectResultView({
               <div className="flex flex-col items-center justify-center text-slate-400 text-sm py-16 space-y-2 text-center">
                 <ArrowDownCircle size={28} className="opacity-40" />
                 <p>
-                  왼쪽에서 &apos;최종 저장소로 합치기&apos;를 누르면
+                  왼쪽에서 &apos;통합 보관함으로 합치기&apos;를 누르면
                   <br />
-                  학생별 문장이 순서대로 이어집니다.
+                  학생별 평어가 번호순으로 이어집니다.
                 </p>
               </div>
             )}

@@ -45,12 +45,12 @@ export function SimilarSentenceView({
       <div className="space-y-5">
         <div className="space-y-2">
           <label htmlFor="similar-input" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            원본 문장
+            기준이 될 문장
           </label>
           <textarea
             id="similar-input"
             className="surface-input w-full h-36 p-4 border rounded-2xl resize-none text-sm leading-relaxed"
-            placeholder="변환하고 싶은 생활기록부 문장을 입력하세요."
+            placeholder="표현을 다양하게 바꾸고 싶은 생활기록부 문장을 입력하세요."
             value={data.inputSentence}
             onChange={(e) => onChange({ ...data, inputSentence: e.target.value })}
           />
@@ -58,7 +58,7 @@ export function SimilarSentenceView({
         <div className="surface-subtle p-4 rounded-2xl border space-y-2">
           <div className="flex justify-between items-center">
             <label htmlFor="similar-count" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              변환 개수
+              만들 문장 수
             </label>
             <span className="text-xs font-extrabold text-amber-700 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 rounded-lg">
               {data.count}개
@@ -81,14 +81,14 @@ export function SimilarSentenceView({
           className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-amber-500/25 flex justify-center items-center gap-2 disabled:opacity-50 cursor-pointer text-sm"
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Zap size={18} />}
-          <span>유사 문장 생성하기</span>
+          <span>다양한 표현으로 바꾸기</span>
         </button>
       </div>
 
       <div className="surface-subtle space-y-3 max-h-[480px] overflow-y-auto pr-1 p-5 rounded-2xl border">
         <div className="flex justify-between items-center pb-2.5 border-b border-slate-200/80 dark:border-slate-700/80">
           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-            변환 결과 ({results.length}개)
+            바뀐 표현 목록 ({results.length}개)
           </h3>
           <div className="flex gap-1.5">
             <button

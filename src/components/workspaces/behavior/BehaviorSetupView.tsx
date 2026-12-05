@@ -61,7 +61,7 @@ export function BehaviorSetupView({
       <div className="surface-subtle p-5 rounded-2xl border space-y-2">
         <div className="flex justify-between items-center">
           <label htmlFor="beh-count" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            생성 문장 수
+            작성할 문장 수
           </label>
           <span className="text-sm font-extrabold text-emerald-700 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/70 px-2.5 py-0.5 rounded-lg">
             {behaviorData.count}문장
@@ -80,7 +80,7 @@ export function BehaviorSetupView({
 
       <div className="space-y-2">
         <label htmlFor="beh-custom" className="block text-sm font-bold text-slate-800 dark:text-slate-100">
-          추가 관찰 내용 <span className="text-xs font-normal text-slate-400">(선택)</span>
+          교사 관찰 메모 <span className="text-xs font-normal text-slate-400">(선택)</span>
         </label>
         <textarea
           id="beh-custom"
@@ -99,7 +99,7 @@ export function BehaviorSetupView({
           className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-emerald-500/25 flex items-center gap-2 disabled:opacity-50 cursor-pointer text-sm"
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>행동발달 문구 생성</span>
+          <span>행동발달 평어 만들기</span>
         </button>
       </div>
     </div>

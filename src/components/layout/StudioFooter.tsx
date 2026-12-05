@@ -11,7 +11,7 @@ export function StudioFooter({ selectedModel, lastSavedAt }: StudioFooterProps) 
       <div className="flex items-center gap-2">
         <ShieldCheck size={15} className="text-indigo-500 flex-shrink-0" />
         <span>
-          나이스 바이트·기재유의어·중복도 실시간 검수가 적용되며 작업 내용은 브라우저에 자동 저장됩니다.
+          작성 중인 기록은 브라우저에 실시간 보관되며, 나이스 바이트·기재 유의 표현·문장 중복 여부를 자동으로 점검합니다.
         </span>
       </div>
       <div className="flex items-center gap-2 whitespace-nowrap font-semibold text-slate-400 dark:text-slate-400">

@@ -178,7 +178,7 @@ export function BehaviorResultView({
           })
         ) : (
           <p className="text-center text-slate-400 py-10 text-sm">
-            특성 설정에서 문장을 먼저 생성해주세요.
+            1단계 관찰 입력 화면에서 행동발달 평어를 먼저 만들어주세요.
           </p>
         )}
       </div>
@@ -190,12 +190,12 @@ export function BehaviorResultView({
           className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
         >
           <CheckCircle2 size={15} />
-          <span>위 문장을 한 문단으로 합치기</span>
+          <span>선택 문장 하나로 이어 붙이기</span>
         </button>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
-        <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">종합 의견 (최종 문단)</h3>
+        <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">행동발달 종합의견 (완성본)</h3>
         <div className="flex flex-wrap items-end gap-2 bg-emerald-50/60 dark:bg-emerald-950/35 p-2.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800/70">
           {(['학습', '인성', '교우관계'] as const).map((dim) => (
             <div key={dim} className="flex flex-col">
@@ -226,7 +226,7 @@ export function BehaviorResultView({
             ) : (
               <RefreshCw size={13} />
             )}
-            <span>수준 반영 재작성</span>
+            <span>영역 수준 맞춰 새로 쓰기</span>
           </button>
         </div>
       </div>
@@ -236,7 +236,7 @@ export function BehaviorResultView({
           value={combinedResult}
           onChange={(e) => onChangeCombined(e.target.value)}
           className="w-full bg-transparent border-none text-slate-800 dark:text-slate-100 leading-7 text-sm sm:text-base resize-none h-[150px] focus:ring-0"
-          placeholder="합쳐진 종합의견이 여기에 표시됩니다."
+          placeholder="이어 붙인 종합의견 문단이 여기에 표시됩니다."
         />
         <NeisMetaBar
           text={combinedResult}
@@ -259,7 +259,7 @@ export function BehaviorResultView({
             onClick={onBackToSetup}
             className="nav-utility-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
           >
-            다시 설정
+            입력 화면으로
           </button>
           <button
             type="button"

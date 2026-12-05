@@ -60,8 +60,8 @@ const WORKSPACE_TABS: Array<{
   },
   {
     id: 'tools',
-    label: '문장 도구',
-    shortLabel: '도구',
+    label: '문장 도우미',
+    shortLabel: '도우미',
     icon: Layers,
     activeClass: 'bg-violet-600 text-white shadow-sm shadow-violet-500/25',
   },
@@ -117,7 +117,7 @@ export function StudioHeader({
               {lastSavedAt && (
                 <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-400 whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>자동저장 {lastSavedAt}</span>
+                  <span>임시저장 {lastSavedAt}</span>
                 </span>
               )}
             </div>
@@ -128,10 +128,10 @@ export function StudioHeader({
                 type="button"
                 onClick={onOpenWorkspaceModal}
                 className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                title="작업 백업 · 복원 · 배포 안내"
+                title="작업 데이터 백업 · 복원 · 초기화"
               >
                 <Database size={13} />
-                <span className="hidden sm:inline">백업</span>
+                <span className="hidden sm:inline">데이터</span>
               </button>
               <button
                 type="button"
@@ -144,7 +144,7 @@ export function StudioHeader({
                 title="Gemini API 키 및 모델 설정"
               >
                 <KeyRound size={13} />
-                <span>{hasApiKey ? '키 연결됨' : 'API 키'}</span>
+                <span>{hasApiKey ? 'API 연결됨' : 'API 설정'}</span>
               </button>
               <button
                 type="button"

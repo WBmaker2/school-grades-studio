@@ -65,7 +65,7 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
             Subject Assessment
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            {step === 'setup' ? '교과평가 문장 설정' : '교과평가 결과 · 검수'}
+            {step === 'setup' ? '교과평가 기준 입력' : '교과평가 작성 결과 · 점검'}
           </h2>
         </div>
         <SubStepSwitch
@@ -73,10 +73,10 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
           current={step}
           onChange={onStepChange}
           steps={[
-            { id: 'setup', label: '1. 평가요소 설정' },
+            { id: 'setup', label: '1. 기준 입력' },
             {
               id: 'result',
-              label: '2. 결과 · 저장소',
+              label: '2. 생성 결과 · 모음',
               badge: tempSubjectResults.length || subjectResults.length,
             },
           ]}

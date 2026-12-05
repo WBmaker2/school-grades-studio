@@ -56,8 +56,8 @@ export function CreativeWorkspace(props: CreativeWorkspaceProps) {
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
             {step === 'setup'
-              ? '창의적 체험활동 설정'
-              : `창의적 체험활동 결과 (${creativeData.category})`}
+              ? '창의적 체험활동 내용 구성'
+              : `창의적 체험활동 작성 결과 (${creativeData.category})`}
           </h2>
         </div>
         <SubStepSwitch
@@ -65,10 +65,10 @@ export function CreativeWorkspace(props: CreativeWorkspaceProps) {
           current={step}
           onChange={onStepChange}
           steps={[
-            { id: 'setup', label: '1. 활동 설정' },
+            { id: 'setup', label: '1. 활동 구성' },
             {
               id: 'result',
-              label: '2. 결과 · 저장소',
+              label: '2. 생성 결과 · 모음',
               badge: tempCreativeResults.length || creativeResults.length,
             },
           ]}

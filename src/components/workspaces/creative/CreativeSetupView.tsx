@@ -54,7 +54,7 @@ export function CreativeSetupView({
           className="sm:ml-auto px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer bg-violet-600 text-white hover:bg-violet-700 shadow-sm flex items-center gap-1.5"
         >
           <Sparkles size={14} />
-          <span>학급 임원평어 작성</span>
+          <span>학급 임원 평어 생성</span>
         </button>
       </div>
 
@@ -62,7 +62,7 @@ export function CreativeSetupView({
         <div className="surface-subtle p-4 rounded-2xl border space-y-2">
           <div className="flex justify-between items-center">
             <label htmlFor="cre-students" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              생성할 학생 수
+              대상 인원 수
             </label>
             <span className="text-xs font-extrabold text-rose-700 dark:text-rose-200 bg-rose-100 dark:bg-rose-950/70 px-2.5 py-0.5 rounded-lg">
               {creativeData.studentCount}명
@@ -84,7 +84,7 @@ export function CreativeSetupView({
         <div className="surface-subtle p-4 rounded-2xl border space-y-2">
           <div className="flex justify-between items-center">
             <label htmlFor="cre-sentences" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              학생당 문장 수
+              1인당 작성 문장 수
             </label>
             <span className="text-xs font-extrabold text-rose-700 dark:text-rose-200 bg-rose-100 dark:bg-rose-950/70 px-2.5 py-0.5 rounded-lg">
               {creativeData.sentencesPerStudent}문장
@@ -106,7 +106,7 @@ export function CreativeSetupView({
 
       {isAutonomous && (
         <div className="space-y-2.5 bg-rose-50/50 dark:bg-rose-950/30 p-4 rounded-2xl border border-rose-200/70 dark:border-rose-900/70">
-          <p className="text-xs font-bold text-rose-800 dark:text-rose-200">활동 배정 방식</p>
+          <p className="text-xs font-bold text-rose-800 dark:text-rose-200">학생별 활동 조합 방식</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             <label
               className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-colors ${
@@ -124,8 +124,8 @@ export function CreativeSetupView({
                 className="mt-0.5 accent-rose-600 cursor-pointer"
               />
               <span className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                <strong className="text-slate-900 dark:text-white block">고정 배정 모드</strong>
-                학생당 문장 수({creativeData.sentencesPerStudent}개)와 같은 수의 활동을 선택해 모두 반영
+                <strong className="text-slate-900 dark:text-white block">동일 활동 적용</strong>
+                1인당 문장 수({creativeData.sentencesPerStudent}개)에 맞춰 고른 활동을 모든 학생에게 고르게 반영
               </span>
             </label>
             <label
@@ -144,8 +144,8 @@ export function CreativeSetupView({
                 className="mt-0.5 accent-rose-600 cursor-pointer"
               />
               <span className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                <strong className="text-slate-900 dark:text-white block">무작위 조합 모드</strong>
-                여러 활동을 폭넓게 체크하면 학생마다 중복 없이 무작위 배정
+                <strong className="text-slate-900 dark:text-white block">다양한 활동 배합</strong>
+                여러 활동을 넉넉히 선택하면 학생마다 겹치지 않게 골라 구성
               </span>
             </label>
           </div>
@@ -157,7 +157,7 @@ export function CreativeSetupView({
           <div className="surface-subtle p-4 sm:p-5 rounded-2xl border space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-                필수 교육 및 자율활동 선택
+                범교과·자율활동 항목 고르기
               </h3>
               {creativeData.creativeMode === 'option1' && (
                 <span className="text-xs bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-200 px-2.5 py-0.5 rounded-full font-bold">
@@ -204,7 +204,7 @@ export function CreativeSetupView({
 
           <div className="space-y-2">
             <label htmlFor="cre-memo" className="block font-bold text-slate-800 dark:text-slate-100 text-sm">
-              추가 활동 메모 <span className="text-xs font-normal text-slate-400">(선택)</span>
+              현장 활동 참고 메모 <span className="text-xs font-normal text-slate-400">(선택)</span>
             </label>
             <textarea
               id="cre-memo"
@@ -218,12 +218,12 @@ export function CreativeSetupView({
       ) : (
         <div className="space-y-2">
           <label htmlFor="cre-detail" className="block font-bold text-slate-800 dark:text-slate-100 text-sm">
-            {creativeData.category} 세부 활동 내용
+            {creativeData.category} 주요 활동 내용
           </label>
           <textarea
             id="cre-detail"
             className="surface-input w-full h-32 p-4 border rounded-2xl resize-none text-sm"
-            placeholder={`${creativeData.category}에서 실시한 구체적인 활동 내용을 입력하세요.`}
+            placeholder={`${creativeData.category} 시간에 진행한 활동 내용과 학생 참여 모습을 적어주세요.`}
             value={creativeData.customInput}
             onChange={(e) => onChange({ ...creativeData, customInput: e.target.value })}
           />
@@ -241,7 +241,7 @@ export function CreativeSetupView({
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
           <span>
-            {creativeData.studentCount}명 × {creativeData.sentencesPerStudent}문장 생성
+            {creativeData.studentCount}명 분량 (각 {creativeData.sentencesPerStudent}문장) 작성하기
           </span>
         </button>
       </div>

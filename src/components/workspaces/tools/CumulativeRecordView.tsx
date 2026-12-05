@@ -30,7 +30,7 @@ export function CumulativeRecordView({
       <div className="space-y-5">
         <div className="space-y-2">
           <label htmlFor="cum-input" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-            원본 기록 문장
+            통합 기록 원문
           </label>
           <textarea
             id="cum-input"
@@ -43,7 +43,7 @@ export function CumulativeRecordView({
         <div className="surface-subtle p-4 rounded-2xl border space-y-2">
           <div className="flex justify-between items-center">
             <label htmlFor="cum-count" className="text-sm font-bold text-slate-800 dark:text-slate-100">
-              문장당 최소 분해 개수
+              최소 분리 문장 수
             </label>
             <span className="text-xs font-extrabold text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-950/70 px-2.5 py-0.5 rounded-lg">
               {data.countPerSentence}개
@@ -68,13 +68,13 @@ export function CumulativeRecordView({
           className="w-full bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-violet-500/25 flex justify-center items-center gap-2 disabled:opacity-50 cursor-pointer text-sm"
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>관찰 누가기록 분해 생성</span>
+          <span>세부 누가기록으로 나누기</span>
         </button>
       </div>
 
       <div className="space-y-4">
         <div className="flex justify-between items-center pb-2.5 border-b border-slate-200/80 dark:border-slate-700/80">
-          <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">세부 기록 결과</h3>
+          <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">분리된 관찰 기록</h3>
           <div className="flex gap-1.5">
             <button
               type="button"

@@ -52,17 +52,17 @@ export function SubjectSetupView({
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-          평가 내용과 성취기준 중{' '}
+          성취기준이나 평가 내용 중{' '}
           <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
-            최소 하나만 입력·선택
-          </span>
-          하면 수준별 맞춤 평어가 생성됩니다. 12명 초과 시 자동 분할 생성합니다.
+            한 가지만 채워도
+          </span>{' '}
+          수준별 맞춤 평어를 작성합니다. 12명을 넘으면 안전하게 나누어 생성합니다.
         </p>
 
         {/* 평가 수준(4단계 / 3단계) 컨트롤 */}
         <div className="surface-subtle border rounded-2xl p-3.5 space-y-2 lg:w-80 flex-shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">평가 단계</span>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">성취 수준 단계</span>
             <div className="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5">
               {(['4', '3'] as const).map((mode) => (
                 <button
@@ -82,7 +82,7 @@ export function SubjectSetupView({
           </div>
           <div>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-              수준 명칭 커스텀 (높음 → 낮음)
+              수준 표기명 수정 (상위 → 하위)
             </p>
             <div className="flex items-center gap-1">
               {levelDef.ids.map((id, i) => (
@@ -133,7 +133,7 @@ export function SubjectSetupView({
           >
             <PlusCircle size={17} />
             <span>
-              평가요소 항목 추가 ({subjectData.items.length}/{MAX_EVAL_ITEMS})
+              평가요소 추가하기 ({subjectData.items.length}/{MAX_EVAL_ITEMS})
             </span>
           </button>
         )}
@@ -145,7 +145,7 @@ export function SubjectSetupView({
             htmlFor="random-item-count"
             className="text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 whitespace-nowrap"
           >
-            학생당 평가요소 선별
+            학생별 평가요소 무작위 배합
           </label>
           <select
             id="random-item-count"
@@ -153,15 +153,15 @@ export function SubjectSetupView({
             onChange={(e) => onRandomPickChange(parseInt(e.target.value, 10))}
             className="surface-input w-full sm:w-48 px-3 py-2 text-xs sm:text-sm font-semibold border rounded-xl cursor-pointer"
           >
-            <option value={0}>전체 ({subjectData.items.length}개 모두)</option>
+            <option value={0}>전체 ({subjectData.items.length}개 모두 반영)</option>
             {Array.from({ length: subjectData.items.length - 1 }, (_, i) => i + 1).map((k) => (
               <option key={k} value={k}>
-                무작위 {k}개 선택
+                임의 {k}개씩 조합
               </option>
             ))}
           </select>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            설정한 개수만큼 학생마다 평가요소를 무작위로 조합합니다.
+            지정한 개수만큼 학생마다 평가요소를 고르게 뽑아 문장을 구성합니다.
           </p>
         </div>
       )}
@@ -176,7 +176,7 @@ export function SubjectSetupView({
           className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-7 py-3.5 rounded-2xl font-bold shadow-lg shadow-indigo-500/25 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer text-sm"
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>AI 교과평가 문장 생성</span>
+          <span>교과평가 평어 생성하기</span>
           {!isGenerating && <ArrowRight size={17} />}
         </button>
       </div>

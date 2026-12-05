@@ -51,7 +51,7 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
             Behavior & Comprehensive Opinion
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            {step === 'setup' ? '행동발달 특성 설정' : '행동발달 결과 · 종합의견'}
+            {step === 'setup' ? '행동발달 관찰 요소 입력' : '행동발달 문장 · 종합의견 다듬기'}
           </h2>
         </div>
         <SubStepSwitch
@@ -59,7 +59,7 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
           current={step}
           onChange={onStepChange}
           steps={[
-            { id: 'setup', label: '1. 특성 설정' },
+            { id: 'setup', label: '1. 관찰 입력' },
             { id: 'result', label: '2. 결과 · 종합의견', badge: behaviorResults.length },
           ]}
         />
