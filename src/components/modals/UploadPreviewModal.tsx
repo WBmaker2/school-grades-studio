@@ -1,0 +1,218 @@
+import { XCircle } from 'lucide-react';
+import type { LevelDef } from '../../types/domain';
+import type { UploadPreviewState } from '../../types/neis';
+import { ModalDialog } from '../common/ModalDialog';
+
+interface UploadPreviewModalProps {
+  preview: UploadPreviewState | null;
+  levelDef: LevelDef;
+  onChange: (next: UploadPreviewState | null) => void;
+  onApply: () => void;
+}
+
+export function UploadPreviewModal({
+  preview,
+  levelDef,
+  onChange,
+  onApply,
+}: UploadPreviewModalProps) {
+  if (!preview) return null;
+  const levelLabelsText = levelDef.ids.map((id) => levelDef.labels[id]).join('·');
+
+  return (
+    <ModalDialog
+      open={Boolean(preview)}
+      onClose={() => onChange(null)}
+      titleId="upload-preview-title"
+      maxWidthClass="max-w-2xl"
+    >
+      <div className="space-y-5">
+        <div>
+          <h1 id="upload-preview-title" className="text-xl font-extrabold text-slate-900 dark:text-white">
+            평가표 인식 결과
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {preview.fileName} — 인식된 내용을 검토한 뒤 설정에 적용하세요.
+          </p>
+        </div>
+
+        {preview.missingNumbers.length > 0 && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+            파일에서 {preview.missingNumbers.join(', ')}번이 결번으로 확인되어 전학생 번호에 자동 추가됩니다.
+          </div>
+        )}
+
+        {preview.multiItems ? (
+          <div className="space-y-3">
+            <p className="text-sm font-bold text-indigo-800 dark:text-indigo-300">
+              평가요소 {preview.multiItems.length}개가 감지되었습니다. 적용 시 현재 항목이 이 구성으로 교체됩니다.
+            </p>
+            {preview.multiItems.map((it, i) => (
+              <div key={i} className="surface-subtle border rounded-2xl p-4 space-y-2.5">
+                <div className="flex justify-between items-center">
+                  <span className="text-xs font-bold text-white bg-indigo-600 px-3 py-1 rounded-full">
+                    평가요소 {i + 1} · {it.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...preview,
+                        multiItems: preview.multiItems!.filter((_, j) => j !== i),
+                      })
+                    }
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    title="이 평가요소 제외"
+                  >
+                    <XCircle size={16} />
+                  </button>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <span className="font-bold text-indigo-700 dark:text-indigo-300 mr-1">성취기준</span>
+                  {it.standard || '-'}
+                </p>
+                <textarea
+                  value={it.topic}
+                  onChange={(e) =>
+                    onChange({
+                      ...preview,
+                      multiItems: preview.multiItems!.map((x, j) =>
+                        j === i ? { ...x, topic: e.target.value } : x,
+                      ),
+                    })
+                  }
+                  className="surface-input w-full h-14 p-2.5 border rounded-xl text-xs leading-relaxed"
+                  placeholder="평가요소(평가 내용)"
+                />
+                <div
+                  className={`grid grid-cols-2 ${
+                    levelDef.ids.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                  } gap-2`}
+                >
+                  {levelDef.ids.map((lvl) => (
+                    <div key={lvl} className="surface-card border rounded-xl p-2 text-xs">
+                      <span className="font-bold text-slate-700 dark:text-slate-200">
+                        {levelDef.labels[lvl]}
+                      </span>{' '}
+                      <span className="text-indigo-600 dark:text-indigo-400 font-extrabold">
+                        {it.counts[lvl] || 0}명
+                      </span>
+                      <p className="text-slate-500 dark:text-slate-400 mt-0.5 break-all">
+                        {it.positions[lvl] ? `번호: ${it.positions[lvl]}` : '-'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                인식된 성취기준 ({preview.standards.length}개)
+              </p>
+              {preview.standards.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {preview.standards.map((s, i) => (
+                    <li
+                      key={i}
+                      className="text-xs bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl p-2.5 flex justify-between items-start gap-2"
+                    >
+                      <span className="leading-relaxed">{s}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...preview,
+                            standards: preview.standards.filter((_, j) => j !== i),
+                          })
+                        }
+                        className="text-slate-400 hover:text-rose-600 flex-shrink-0 cursor-pointer"
+                        title="제외"
+                      >
+                        <XCircle size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-400">성취기준 코드를 찾지 못했습니다. (기존 설정 유지)</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">평가 내용</p>
+              <textarea
+                value={preview.topicText}
+                onChange={(e) => onChange({ ...preview, topicText: e.target.value })}
+                className="surface-input w-full h-20 p-3 border rounded-xl text-xs leading-relaxed"
+                placeholder="인식된 평가요소가 없습니다. 직접 입력하거나 비워두면 기존 설정이 유지됩니다."
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex justify-between items-center">
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">번호별 수준 분포</p>
+                {preview.ratingCols.length > 1 && (
+                  <select
+                    value={preview.selectedCol}
+                    onChange={(e) => onChange({ ...preview, selectedCol: parseInt(e.target.value, 10) })}
+                    className="surface-input text-xs border rounded-lg p-1.5 font-semibold cursor-pointer"
+                  >
+                    {preview.ratingCols.map((c, i) => (
+                      <option key={i} value={i}>
+                        {c.label} — {c.studentCount}명
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {preview.ratingCols.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {levelDef.ids.map((lvl) => {
+                    const col = preview.ratingCols[preview.selectedCol];
+                    return (
+                      <div key={lvl} className="surface-subtle border rounded-xl p-2.5 text-xs">
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                          {levelDef.labels[lvl]}
+                        </span>{' '}
+                        <span className="text-indigo-600 dark:text-indigo-400 font-extrabold">
+                          {col.counts[lvl] || 0}명
+                        </span>
+                        <p className="text-slate-500 dark:text-slate-400 mt-1 break-all">
+                          {col.positions[lvl] ? `번호: ${col.positions[lvl]}` : '-'}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  수준({levelLabelsText}) 표를 찾지 못했습니다. (기존 설정 유지)
+                </p>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="px-5 py-2.5 rounded-xl font-semibold text-sm text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            onClick={onApply}
+            className="px-5 py-2.5 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 transition-all shadow-md cursor-pointer"
+          >
+            설정에 적용하기
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
+  );
+}

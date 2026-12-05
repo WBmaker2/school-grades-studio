@@ -1,0 +1,276 @@
+import { useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  PlusCircle,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import type { BehaviorResultItem, BehaviorSummaryLevels } from '../../../types/domain';
+import type { AuditFixMode, NeisWarning } from '../../../types/neis';
+import { calculateRows } from '../../../utils/text';
+import { NeisMetaBar } from '../../common/NeisMetaBar';
+
+interface BehaviorResultViewProps {
+  results: BehaviorResultItem[];
+  combinedResult: string;
+  summaryLevels: BehaviorSummaryLevels;
+  copiedIds: Record<string, boolean>;
+  busyAuditId: string | null;
+  isGenerating: boolean;
+  isRegeneratingSummary: boolean;
+  onAddMore: (count: number) => void;
+  onExportExcel: () => void;
+  onExportHwp: () => void;
+  onChangeSentence: (id: string | number, text: string) => void;
+  onCombine: () => void;
+  onRefreshSentence: (id: string | number, text: string) => void;
+  onCopy: (text: string, trackId?: string) => void;
+  onDeleteSentence: (id: string | number) => void;
+  onChangeCombined: (text: string) => void;
+  onChangeSummaryLevels: (next: BehaviorSummaryLevels) => void;
+  onRegenerateSummary: () => void;
+  onBackToSetup: () => void;
+  onAuditFix: (
+    auditKey: string,
+    text: string,
+    mode: AuditFixMode,
+    apply: (fixed: string) => void,
+    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+  ) => void;
+  onApplySentenceAudit: (id: string | number, fixed: string) => void;
+}
+
+export function BehaviorResultView({
+  results,
+  combinedResult,
+  summaryLevels,
+  copiedIds,
+  busyAuditId,
+  isGenerating,
+  isRegeneratingSummary,
+  onAddMore,
+  onExportExcel,
+  onExportHwp,
+  onChangeSentence,
+  onCombine,
+  onRefreshSentence,
+  onCopy,
+  onDeleteSentence,
+  onChangeCombined,
+  onChangeSummaryLevels,
+  onRegenerateSummary,
+  onBackToSetup,
+  onAuditFix,
+  onApplySentenceAudit,
+}: BehaviorResultViewProps) {
+  const [additionalCount, setAdditionalCount] = useState(1);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap justify-between items-center gap-2">
+        <div className="surface-subtle flex items-center gap-2 px-3 py-1.5 rounded-xl border">
+          <input
+            type="number"
+            min={1}
+            max={5}
+            value={additionalCount}
+            onChange={(e) => setAdditionalCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+            className="surface-input w-12 text-center border rounded-lg text-xs font-bold p-1"
+          />
+          <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold">개 추가</span>
+          <button
+            type="button"
+            onClick={() => onAddMore(additionalCount)}
+            disabled={isGenerating}
+            className="p-1 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 rounded-lg cursor-pointer"
+            title="추가 생성"
+          >
+            {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <PlusCircle size={18} />}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExportExcel}
+            className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-200 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 cursor-pointer"
+          >
+            <FileSpreadsheet size={15} />
+            <span>엑셀(.xlsx)</span>
+          </button>
+          <button
+            type="button"
+            onClick={onExportHwp}
+            className="bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-200 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 cursor-pointer"
+          >
+            <Download size={15} />
+            <span>HWP 저장</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="surface-subtle space-y-2.5 max-h-[340px] overflow-y-auto pr-1 p-4 rounded-2xl border">
+        {results.length > 0 ? (
+          results.map((r) => {
+            const copyKey = `beh_${r.id}`;
+            const isCopied = Boolean(copiedIds[copyKey]);
+            return (
+              <div key={r.id} className="surface-card p-3 rounded-xl shadow-xs border">
+                <div className="flex items-start gap-2">
+                  <textarea
+                    value={r.text}
+                    onChange={(e) => onChangeSentence(r.id, e.target.value)}
+                    onBlur={onCombine}
+                    className="flex-grow w-full border-none resize-none text-sm leading-6 focus:ring-0 bg-transparent text-slate-800 dark:text-slate-100"
+                    rows={calculateRows(r.text)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onRefreshSentence(r.id, r.text)}
+                    disabled={r.isLoading}
+                    className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 disabled:opacity-50 cursor-pointer"
+                    title="표현 바꾸기"
+                  >
+                    {r.isLoading ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCopy(r.text, copyKey)}
+                    className={`p-1.5 rounded-lg cursor-pointer ${
+                      isCopied
+                        ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60'
+                        : 'text-slate-400 hover:text-emerald-600'
+                    }`}
+                    title="복사"
+                  >
+                    {isCopied ? <Check size={16} /> : <Copy size={16} />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSentence(r.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
+                    title="삭제"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                <NeisMetaBar
+                  text={r.text}
+                  byteLimit={1500}
+                  isBusy={busyAuditId === `beh_${r.id}`}
+                  onSanitize={(warns) =>
+                    onAuditFix(
+                      `beh_${r.id}`,
+                      r.text,
+                      'sanitize',
+                      (fixed) => onApplySentenceAudit(r.id, fixed),
+                      { warnings: warns },
+                    )
+                  }
+                />
+              </div>
+            );
+          })
+        ) : (
+          <p className="text-center text-slate-400 py-10 text-sm">
+            특성 설정에서 문장을 먼저 생성해주세요.
+          </p>
+        )}
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onCombine}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+        >
+          <CheckCircle2 size={15} />
+          <span>위 문장을 한 문단으로 합치기</span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
+        <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">종합 의견 (최종 문단)</h3>
+        <div className="flex flex-wrap items-end gap-2 bg-emerald-50/60 dark:bg-emerald-950/35 p-2.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800/70">
+          {(['학습', '인성', '교우관계'] as const).map((dim) => (
+            <div key={dim} className="flex flex-col">
+              <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 mb-1 ml-0.5">
+                {dim}
+              </span>
+              <select
+                value={summaryLevels[dim]}
+                onChange={(e) => onChangeSummaryLevels({ ...summaryLevels, [dim]: e.target.value })}
+                className="surface-input text-xs border rounded-lg px-2 py-1.5 cursor-pointer font-semibold"
+              >
+                {['매우우수', '우수', '보통', '노력요함'].map((lv) => (
+                  <option key={lv} value={lv}>
+                    {lv}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={onRegenerateSummary}
+            disabled={isRegeneratingSummary}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg font-bold shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 text-xs"
+          >
+            {isRegeneratingSummary ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <RefreshCw size={13} />
+            )}
+            <span>수준 반영 재작성</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="surface-subtle p-4 sm:p-5 rounded-2xl border">
+        <textarea
+          value={combinedResult}
+          onChange={(e) => onChangeCombined(e.target.value)}
+          className="w-full bg-transparent border-none text-slate-800 dark:text-slate-100 leading-7 text-sm sm:text-base resize-none h-[150px] focus:ring-0"
+          placeholder="합쳐진 종합의견이 여기에 표시됩니다."
+        />
+        <NeisMetaBar
+          text={combinedResult}
+          byteLimit={1500}
+          isBusy={busyAuditId === 'beh_summary'}
+          onShorten={() =>
+            onAuditFix('beh_summary', combinedResult, 'shorten', onChangeCombined, {
+              byteLimit: 1500,
+            })
+          }
+          onSanitize={(warns) =>
+            onAuditFix('beh_summary', combinedResult, 'sanitize', onChangeCombined, {
+              warnings: warns,
+            })
+          }
+        />
+        <div className="flex justify-end mt-3 gap-2">
+          <button
+            type="button"
+            onClick={onBackToSetup}
+            className="nav-utility-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            다시 설정
+          </button>
+          <button
+            type="button"
+            onClick={() => onCopy(combinedResult, 'beh_summary_copy')}
+            className="bg-slate-900 dark:bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-indigo-600 dark:hover:bg-indigo-500 flex items-center gap-1.5 cursor-pointer"
+          >
+            {copiedIds['beh_summary_copy'] ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copiedIds['beh_summary_copy'] ? '복사 완료' : '전체 복사'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

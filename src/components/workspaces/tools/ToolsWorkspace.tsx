@@ -1,0 +1,94 @@
+import type { CumulativeData, SimilarSentenceData, SimpleResultItem } from '../../../types/domain';
+import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { SubStepSwitch } from '../../common/SubStepSwitch';
+import { CumulativeRecordView } from './CumulativeRecordView';
+import { SimilarSentenceView } from './SimilarSentenceView';
+
+interface ToolsWorkspaceProps {
+  step: 'similar' | 'cumulative';
+  onStepChange: (step: 'similar' | 'cumulative') => void;
+  similarData: SimilarSentenceData;
+  similarResults: SimpleResultItem[];
+  similarDuplicates: Record<string | number, DuplicateInfo>;
+  cumulativeData: CumulativeData;
+  cumulativeResults: SimpleResultItem[];
+  copiedIds: Record<string, boolean>;
+  busyAuditId: string | null;
+  isGeneratingSimilar: boolean;
+  isGeneratingCumulative: boolean;
+  onChangeSimilar: (next: SimilarSentenceData) => void;
+  onGenerateSimilar: () => void;
+  onExportSimilarExcel: () => void;
+  onExportSimilarHwp: () => void;
+  onUpdateSimilarText: (id: string, fixed: string) => void;
+  onChangeCumulative: (next: CumulativeData) => void;
+  onGenerateCumulative: () => void;
+  onExportCumulativeExcel: () => void;
+  onExportCumulativeHwp: () => void;
+  onCopy: (text: string, trackId?: string) => void;
+  onAuditFix: (
+    auditKey: string,
+    text: string,
+    mode: AuditFixMode,
+    apply: (fixed: string) => void,
+    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+  ) => void;
+}
+
+export function ToolsWorkspace(props: ToolsWorkspaceProps) {
+  const { step, onStepChange, similarResults, cumulativeResults } = props;
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-700/80">
+        <div>
+          <span className="text-[11px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wider">
+            Sentence Utility Studio
+          </span>
+          <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+            {step === 'similar' ? '비슷한 문장 변환기' : '누가기록 분해 생성기'}
+          </h2>
+        </div>
+        <SubStepSwitch
+          tone="violet"
+          current={step}
+          onChange={onStepChange}
+          steps={[
+            { id: 'similar', label: '비슷한 문장 변환', badge: similarResults.length },
+            { id: 'cumulative', label: '누가기록 분해', badge: cumulativeResults.length },
+          ]}
+        />
+      </div>
+
+      {step === 'similar' ? (
+        <SimilarSentenceView
+          data={props.similarData}
+          results={props.similarResults}
+          duplicates={props.similarDuplicates}
+          copiedIds={props.copiedIds}
+          busyAuditId={props.busyAuditId}
+          isGenerating={props.isGeneratingSimilar}
+          onChange={props.onChangeSimilar}
+          onGenerate={props.onGenerateSimilar}
+          onCopy={props.onCopy}
+          onExportExcel={props.onExportSimilarExcel}
+          onExportHwp={props.onExportSimilarHwp}
+          onAuditFix={props.onAuditFix}
+          onUpdateText={props.onUpdateSimilarText}
+        />
+      ) : (
+        <CumulativeRecordView
+          data={props.cumulativeData}
+          results={props.cumulativeResults}
+          copiedIds={props.copiedIds}
+          isGenerating={props.isGeneratingCumulative}
+          onChange={props.onChangeCumulative}
+          onGenerate={props.onGenerateCumulative}
+          onCopy={props.onCopy}
+          onExportExcel={props.onExportCumulativeExcel}
+          onExportHwp={props.onExportCumulativeHwp}
+        />
+      )}
+    </div>
+  );
+}

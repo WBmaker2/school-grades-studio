@@ -1,0 +1,242 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   Semantic Design Tokens (CSS Variables + color-scheme + light-dark())
+   Zero !important overrides — clean cascade for Light & Dark Mode
+   ========================================================================== */
+:root {
+  color-scheme: light dark;
+
+  --bg-canvas-light: #f4f7fb;
+  --bg-canvas-dark: #0b1120;
+  --bg-surface-light: rgba(255, 255, 255, 0.92);
+  --bg-surface-dark: rgba(15, 23, 42, 0.92);
+  --bg-card-light: #ffffff;
+  --bg-card-dark: #162033;
+  --bg-subtle-light: #f8fafc;
+  --bg-subtle-dark: #111a2c;
+  --bg-muted-light: #f1f5f9;
+  --bg-muted-dark: #1e293b;
+  --bg-input-light: #ffffff;
+  --bg-input-dark: #0d1526;
+
+  --text-main-light: #0f172a;
+  --text-main-dark: #f8fafc;
+  --text-body-light: #334155;
+  --text-body-dark: #cbd5e1;
+  --text-muted-light: #64748b;
+  --text-muted-dark: #94a3b8;
+
+  --border-main-light: #e2e8f0;
+  --border-main-dark: #293548;
+  --border-strong-light: #cbd5e1;
+  --border-strong-dark: #3b4b63;
+
+  --header-bg-light: rgba(255, 255, 255, 0.88);
+  --header-bg-dark: rgba(11, 17, 32, 0.9);
+  --shadow-card-light: 0 20px 45px -24px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+  --shadow-card-dark: 0 24px 50px -24px rgba(0, 0, 0, 0.72);
+
+  /* Default (Light) tokens */
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-card: var(--bg-card-light);
+  --bg-subtle: var(--bg-subtle-light);
+  --bg-muted: var(--bg-muted-light);
+  --bg-input: var(--bg-input-light);
+  --text-main: var(--text-main-light);
+  --text-body: var(--text-body-light);
+  --text-muted: var(--text-muted-light);
+  --border-main: var(--border-main-light);
+  --border-strong: var(--border-strong-light);
+  --header-bg: var(--header-bg-light);
+  --shadow-card: var(--shadow-card-light);
+  --accent-brand: #4f46e5;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-card: var(--bg-card-dark);
+    --bg-subtle: var(--bg-subtle-dark);
+    --bg-muted: var(--bg-muted-dark);
+    --bg-input: var(--bg-input-dark);
+    --text-main: var(--text-main-dark);
+    --text-body: var(--text-body-dark);
+    --text-muted: var(--text-muted-dark);
+    --border-main: var(--border-main-dark);
+    --border-strong: var(--border-strong-dark);
+    --header-bg: var(--header-bg-dark);
+    --shadow-card: var(--shadow-card-dark);
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg-canvas: var(--bg-canvas-dark);
+  --bg-surface: var(--bg-surface-dark);
+  --bg-card: var(--bg-card-dark);
+  --bg-subtle: var(--bg-subtle-dark);
+  --bg-muted: var(--bg-muted-dark);
+  --bg-input: var(--bg-input-dark);
+  --text-main: var(--text-main-dark);
+  --text-body: var(--text-body-dark);
+  --text-muted: var(--text-muted-dark);
+  --border-main: var(--border-main-dark);
+  --border-strong: var(--border-strong-dark);
+  --header-bg: var(--header-bg-dark);
+  --shadow-card: var(--shadow-card-dark);
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --bg-muted: light-dark(var(--bg-muted-light), var(--bg-muted-dark));
+    --bg-input: light-dark(var(--bg-input-light), var(--bg-input-dark));
+    --text-main: light-dark(var(--text-main-light), var(--text-main-dark));
+    --text-body: light-dark(var(--text-body-light), var(--text-body-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --border-main: light-dark(var(--border-main-light), var(--border-main-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+    --accent-brand: light-dark(#4f46e5, #818cf8);
+  }
+}
+
+html {
+  accent-color: var(--accent-brand);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(at 12% 8%, rgba(99, 102, 241, 0.11) 0px, transparent 42%),
+    radial-gradient(at 88% 12%, rgba(14, 165, 233, 0.1) 0px, transparent 40%),
+    radial-gradient(at 50% 100%, rgba(139, 92, 246, 0.06) 0px, transparent 45%);
+  background-attachment: fixed;
+  color: var(--text-body);
+}
+
+html.dark body {
+  background-image:
+    radial-gradient(at 15% 8%, rgba(99, 102, 241, 0.18) 0px, transparent 42%),
+    radial-gradient(at 85% 12%, rgba(14, 165, 233, 0.14) 0px, transparent 40%);
+}
+
+/* Surface helpers */
+.studio-header {
+  background-color: var(--header-bg);
+  border-color: var(--border-main);
+}
+
+.studio-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-main);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border-color: var(--border-main);
+  color: var(--text-body);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-main);
+}
+
+.surface-input {
+  background-color: var(--bg-input);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.nav-utility-btn {
+  background-color: var(--bg-card);
+  color: var(--text-body);
+  border: 1px solid var(--border-main);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+
+.nav-utility-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+/* Focus ring */
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+
+/* Native <dialog> scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: calc(100dvw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+}
+
+dialog::backdrop {
+  background: rgba(2, 6, 23, 0.6);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Animations & scrollbar helpers */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Split-screen container query support */
+.studio-workspace-container {
+  container-type: inline-size;
+}

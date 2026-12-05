@@ -1,0 +1,150 @@
+export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+export type WorkspaceId = 'subject' | 'behavior' | 'creative' | 'tools';
+
+export interface SubStepState {
+  subject: 'setup' | 'result';
+  behavior: 'setup' | 'result';
+  creative: 'setup' | 'result';
+  tools: 'similar' | 'cumulative';
+}
+
+export type LevelMode = '4' | '3';
+
+export type LevelId4 = '매우잘함' | '잘함' | '보통' | '노력요함';
+export type LevelId3 = '상' | '중' | '하';
+export type LevelId = LevelId4 | LevelId3;
+
+export interface LevelDef {
+  mode: LevelMode;
+  ids: LevelId[];
+  labels: Record<string, string>;
+}
+
+export interface EvalItem {
+  id: string;
+  subject: string;
+  topic: string;
+  achievementStandard: string;
+  manualStandard: string;
+  counts: Record<string, number>;
+  specificPositions: Record<string, string>;
+}
+
+export interface SubjectData {
+  items: EvalItem[];
+}
+
+export interface SubjectResultItem {
+  id: string | number;
+  level: string;
+  levelId?: string;
+  text: string;
+  position?: number;
+  studentNo?: number;
+  itemIndex?: number;
+  itemLabel?: string;
+  isBlank?: boolean;
+  isEditing?: boolean;
+  isLoading?: boolean;
+}
+
+export type BehaviorTagState = 'positive' | 'negative';
+
+export interface BehaviorData {
+  personality: string;
+  learning: string;
+  social: string;
+  selectedTags: Record<string, BehaviorTagState>;
+  customText: string;
+  count: number;
+}
+
+export interface BehaviorResultItem {
+  id: string | number;
+  text: string;
+  isLoading?: boolean;
+}
+
+export interface BehaviorSummaryLevels {
+  학습: string;
+  인성: string;
+  교우관계: string;
+}
+
+export type CreativeCategory = '자율활동' | '동아리활동' | '봉사활동' | '진로활동';
+export type CreativeMode = 'option1' | 'option2';
+
+export interface CreativeData {
+  category: CreativeCategory;
+  count: number;
+  studentCount: number;
+  sentencesPerStudent: number;
+  creativeMode: CreativeMode;
+  selectedEvents: string[];
+  customInput: string;
+}
+
+export interface CreativeResultItem {
+  id: string | number;
+  level?: string;
+  text: string;
+  studentNo?: number;
+  isBlank?: boolean;
+  isLoading?: boolean;
+  isEditing?: boolean;
+}
+
+export interface OfficerResultItem {
+  id: number;
+  position: '회장' | '부회장';
+  text: string;
+  isEditing: boolean;
+  isRegenerating: boolean;
+}
+
+export interface SimilarSentenceData {
+  inputSentence: string;
+  count: number;
+}
+
+export interface CumulativeData {
+  inputRecords: string;
+  countPerSentence: number;
+}
+
+export interface SimpleResultItem {
+  id: string;
+  text: string;
+}
+
+export interface CurriculumStandard {
+  code: string;
+  text: string;
+}
+
+export type GradeCurriculumMap = Record<string, CurriculumStandard[]>;
+
+export interface WorkspaceSnapshot {
+  version: number;
+  savedAt: string;
+  gradeLevel: GradeLevel | null;
+  selectedModel: string;
+  levelMode: LevelMode;
+  levelNames: Record<string, string>;
+  transferNumbers: string;
+  subjectData: SubjectData;
+  subjectResults: SubjectResultItem[];
+  tempSubjectResults: SubjectResultItem[];
+  behaviorData: BehaviorData;
+  behaviorResults: BehaviorResultItem[];
+  combinedBehaviorResult: string;
+  creativeData: CreativeData;
+  creativeResults: CreativeResultItem[];
+  tempCreativeResults: CreativeResultItem[];
+  similarSentenceData: SimilarSentenceData;
+  similarSentenceResults: SimpleResultItem[];
+  cumulativeData: CumulativeData;
+  cumulativeResults: SimpleResultItem[];
+  copiedIds: Record<string, boolean>;
+}
