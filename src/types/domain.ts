@@ -158,10 +158,27 @@ export interface SimpleResultItem {
 
 export interface CurriculumStandard {
   code: string;
+  domain?: string;
   text: string;
+  isCustom?: boolean;
+}
+
+export interface CustomCurriculumEntry {
+  id: string;
+  gradeGroup: '12' | '34' | '56';
+  subject: string;
+  standard: CurriculumStandard;
 }
 
 export type GradeCurriculumMap = Record<string, CurriculumStandard[]>;
+
+export type ApiKeyStorageMode = 'local' | 'session';
+
+export interface SentenceHistoryEntry {
+  previous: string;
+  savedAt: string;
+  reason?: string;
+}
 
 export interface WorkspaceSnapshot {
   version: number;
@@ -188,4 +205,5 @@ export interface WorkspaceSnapshot {
   cumulativeData: CumulativeData;
   cumulativeResults: SimpleResultItem[];
   copiedIds: Record<string, boolean>;
+  sentenceHistory?: Record<string, SentenceHistoryEntry[]>;
 }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Loader2, Search, Star, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Loader2, Trash2, Upload } from 'lucide-react';
 import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
 import { sumLevelCounts } from '../../../utils/evalLevels';
-import { loadFavoriteStandards, saveFavoriteStandards } from '../../../utils/storage';
+import { StandardPickerPanel } from './StandardPickerPanel';
 
 interface EvalItemCardProps {
   item: EvalItem;
@@ -29,41 +30,29 @@ export function EvalItemCard({
   onUploadFile,
 }: EvalItemCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const customStandards = useSettingsStore((s) => s.customStandards);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>(() => loadFavoriteStandards());
   const [curriculum, setCurriculum] = useState<GradeCurriculumMap>({});
 
   useEffect(() => {
     let mounted = true;
-    loadCurriculumForGrade(gradeLevel).then((data) => {
+    loadCurriculumForGrade(gradeLevel, customStandards).then((data) => {
       if (mounted) setCurriculum(data);
     });
     return () => {
       mounted = false;
     };
-  }, [gradeLevel]);
+  }, [gradeLevel, customStandards]);
 
   const subjects = Object.keys(curriculum);
   const currentSubject = subjects.includes(item.subject) ? item.subject : subjects[0] || '국어';
-  const allGradeStandards = useMemo(() => Object.values(curriculum).flat(), [curriculum]);
-  const standards = onlyFavorites
-    ? allGradeStandards.filter((s) => favorites.includes(s.code))
-    : curriculum[currentSubject] || [];
-
-  const filteredStandards = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = q
-      ? standards.filter(
-          (s) => s.code.toLowerCase().includes(q) || s.text.toLowerCase().includes(q),
-        )
-      : standards;
-    return [...list].sort((a, b) => Number(favorites.includes(b.code)) - Number(favorites.includes(a.code)));
-  }, [standards, searchQuery, favorites]);
 
   const selectedLines = useMemo(
-    () => item.achievementStandard.split('\n').map((s) => s.trim()).filter(Boolean),
+    () =>
+      item.achievementStandard
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
     [item.achievementStandard],
   );
 
@@ -72,14 +61,6 @@ export function EvalItemCard({
       ? selectedLines.filter((l) => l !== line)
       : [...selectedLines, line];
     onChange({ achievementStandard: next.join('\n') });
-  };
-
-  const toggleFavorite = (code: string) => {
-    setFavorites((prev) => {
-      const next = prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code];
-      saveFavoriteStandards(next);
-      return next;
-    });
   };
 
   const totalStudents = sumLevelCounts(item.counts, levelDef);
@@ -102,7 +83,7 @@ export function EvalItemCard({
             onClick={() => fileRef.current?.click()}
             disabled={isParsing}
             className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title="엑셀·한글(hwpx)·워드(docx) 평가표 자동 인식 (개인정보 자동 차단)"
+            title="엑셀(.xlsx/.csv)·한글(.hwpx)·워드(.docx) 평가표 자동 인식 (개인정보 열 자동 제외)"
           >
             {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
             <span>평가표 불러오기</span>
@@ -110,7 +91,7 @@ export function EvalItemCard({
           <input
             ref={fileRef}
             type="file"
-            accept=".xlsx,.xls,.csv,.docx,.hwpx"
+            accept=".xlsx,.csv,.docx,.hwpx"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -131,12 +112,11 @@ export function EvalItemCard({
         </div>
       </div>
 
-      {/* 성취기준 선택 영역 */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
             <BookOpen size={14} className="text-indigo-500" />
-            <span>성취기준 선택 ({gradeLevel}학년군 교육과정)</span>
+            <span>2022 개정 성취기준 선택 ({gradeLevel}학년군)</span>
           </label>
           <button
             type="button"
@@ -148,96 +128,14 @@ export function EvalItemCard({
         </div>
 
         {showStandardPicker && (
-          <div className="surface-subtle p-3 rounded-xl border space-y-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setOnlyFavorites((v) => !v)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1 transition-colors ${
-                  onlyFavorites
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                }`}
-              >
-                <Star size={12} fill={onlyFavorites ? 'currentColor' : 'none'} />
-                <span>즐겨찾기 ({favorites.length})</span>
-              </button>
-              {subjects.map((subj) => (
-                <button
-                  key={subj}
-                  type="button"
-                  onClick={() => {
-                    setOnlyFavorites(false);
-                    onChange({ subject: subj });
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    !onlyFavorites && currentSubject === subj
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  {subj}
-                </button>
-              ))}
-            </div>
-            <div className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="코드 또는 키워드 검색 (예: 분수, 토론, 실험)"
-                className="surface-input w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs"
-              />
-            </div>
-            <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-              {filteredStandards.map((s) => {
-                const line = `[${s.code}] ${s.text}`;
-                const checked = selectedLines.includes(line);
-                const isFav = favorites.includes(s.code);
-                return (
-                  <div
-                    key={s.code}
-                    className={`flex items-start gap-2 p-2 rounded-lg text-xs border transition-colors ${
-                      checked
-                        ? 'bg-indigo-50 border-indigo-300 text-indigo-900 dark:bg-indigo-950/60 dark:border-indigo-700 dark:text-indigo-100'
-                        : 'bg-white dark:bg-slate-800/80 border-slate-200/70 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleStandard(line)}
-                      className="mt-0.5 accent-indigo-600 cursor-pointer"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => toggleStandard(line)}
-                      className="flex-1 text-left leading-snug cursor-pointer"
-                    >
-                      <strong className="text-indigo-600 dark:text-indigo-400 mr-1">[{s.code}]</strong>
-                      {s.text}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleFavorite(s.code)}
-                      className={`p-0.5 cursor-pointer flex-shrink-0 ${
-                        isFav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
-                      }`}
-                      title={isFav ? '즐겨찾기 해제' : '즐겨찾기 등록'}
-                    >
-                      <Star size={13} fill={isFav ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
-                );
-              })}
-              {filteredStandards.length === 0 && (
-                <p className="text-center text-xs text-slate-400 py-4">
-                  {onlyFavorites ? '즐겨찾기한 성취기준이 없습니다. 별(★)을 눌러 등록하세요.' : '검색 결과가 없습니다.'}
-                </p>
-              )}
-            </div>
-          </div>
+          <StandardPickerPanel
+            gradeLevel={gradeLevel}
+            curriculum={curriculum}
+            currentSubject={currentSubject}
+            selectedLines={selectedLines}
+            onSelectSubject={(subj) => onChange({ subject: subj })}
+            onToggleStandard={toggleStandard}
+          />
         )}
 
         <textarea
@@ -249,7 +147,6 @@ export function EvalItemCard({
         />
       </div>
 
-      {/* 세부 평가내용 */}
       <div className="space-y-1.5">
         <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
           평가 과제 · 수업 관찰 내용
@@ -263,7 +160,6 @@ export function EvalItemCard({
         />
       </div>
 
-      {/* 수준별 인원 & 지정 번호 */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200">

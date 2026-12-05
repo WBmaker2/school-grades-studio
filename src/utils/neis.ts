@@ -1,5 +1,5 @@
-import { NEIS_WARNING_RULES } from '../data/neisRules';
-import type { DuplicateInfo, NeisWarning } from '../types/neis';
+import { buildCustomNeisRules, NEIS_WARNING_RULES } from '../data/neisRules';
+import type { CustomNeisRule, DuplicateInfo, NeisWarning, NeisWarningRule } from '../types/neis';
 
 /**
  * 나이스(NEIS) UTF-8 기준 바이트 계산
@@ -17,15 +17,44 @@ export function getNeisByteLength(text: string | null | undefined): number {
   return bytes;
 }
 
+export function getMergedNeisRules(customRules: CustomNeisRule[] = []): NeisWarningRule[] {
+  if (!customRules.length) return NEIS_WARNING_RULES;
+  return [...NEIS_WARNING_RULES, ...buildCustomNeisRules(customRules)];
+}
+
+function findNonNominalSentences(str: string): string[] {
+  const sentences = str
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6);
+
+  const bad: string[] = [];
+  for (const sentence of sentences) {
+    const cleanedEnd = sentence.replace(/[.!?'"”’)\]]+$/g, '').trim();
+    const lastChar = cleanedEnd.slice(-1);
+    const code = lastChar ? lastChar.charCodeAt(0) : 0;
+    const jong = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : -1;
+    // 종성 16 = ㅁ 받침 (~함, ~임, ~음, ~보임, ~우수함 등)
+    if (jong !== 16) {
+      bad.push(sentence.slice(-8));
+    }
+  }
+  return bad.slice(0, 3);
+}
+
 /**
- * 나이스 기재 금지어·유의어 및 명사형 종결어미 실시간 검사
+ * 나이스 기재 금지어·유의어 및 문장별 명사형 종결어미 실시간 검사
  */
-export function checkNeisWarnings(text: string | null | undefined): NeisWarning[] {
+export function checkNeisWarnings(
+  text: string | null | undefined,
+  customRules: CustomNeisRule[] = [],
+): NeisWarning[] {
   const str = String(text ?? '').trim();
   if (!str) return [];
 
+  const rules = getMergedNeisRules(customRules);
   const findings: NeisWarning[] = [];
-  for (const rule of NEIS_WARNING_RULES) {
+  for (const rule of rules) {
     const matches = str.match(rule.regex);
     if (matches && matches.length > 0) {
       findings.push({
@@ -37,19 +66,15 @@ export function checkNeisWarnings(text: string | null | undefined): NeisWarning[
     }
   }
 
-  // 명사형 종결어미 확인 (~함., ~임., ~음., ~보임., ~우수함. 등 종성 ㅁ)
+  // 문장 단위 명사형 종결어미 확인 (~함., ~임., ~음., ~보임.)
   if (str.length > 10) {
-    const cleanedEnd = str.replace(/[.!?]+$/, '');
-    const lastChar = cleanedEnd.slice(-1);
-    const code = lastChar ? lastChar.charCodeAt(0) : 0;
-    const jong = code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : -1;
-    // 종성 16 = ㅁ 받침
-    if (jong !== 16) {
+    const badEndings = findNonNominalSentences(str);
+    if (badEndings.length > 0) {
       findings.push({
         category: '종결어미 점검',
         level: 'warn',
-        matched: [str.slice(-6)],
-        tip: '생기부 문체는 명사형 종결어미(~함., ~임., ~보임.)로 끝맺는 것을 권장합니다.',
+        matched: badEndings,
+        tip: '모든 문장을 명사형 종결어미(~함., ~임., ~보임.)로 끝맺는 것을 권장합니다.',
       });
     }
   }

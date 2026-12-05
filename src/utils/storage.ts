@@ -1,10 +1,22 @@
 import {
+  API_KEY_MODE_STORAGE_KEY,
   API_KEY_STORAGE_KEY,
   FAVORITE_STANDARDS_KEY,
   PROJECTS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../data/models';
-import type { ProjectStoreV3, WorkspaceSnapshot } from '../types/domain';
+import type { ApiKeyStorageMode, ProjectStoreV3, WorkspaceSnapshot } from '../types/domain';
+
+export interface AllSlotsBackupPayload {
+  kind: 'all-slots';
+  version: 4;
+  exportedAt: string;
+  store: ProjectStoreV3;
+}
+
+export type ParsedBackupResult =
+  | { kind: 'single'; snapshot: Partial<WorkspaceSnapshot> }
+  | { kind: 'all-slots'; store: ProjectStoreV3 };
 
 export function loadWorkspaceSnapshot(): Partial<WorkspaceSnapshot> | null {
   try {
@@ -15,6 +27,22 @@ export function loadWorkspaceSnapshot(): Partial<WorkspaceSnapshot> | null {
   } catch {
     return null;
   }
+}
+
+export function createDefaultProjectStore(legacy?: Partial<WorkspaceSnapshot> | null): ProjectStoreV3 {
+  const defaultId = 'slot_default';
+  return {
+    version: 3,
+    activeSlotId: defaultId,
+    slots: [
+      {
+        id: defaultId,
+        name: '기본 프로젝트',
+        updatedAt: legacy?.savedAt || new Date().toISOString(),
+        snapshot: legacy || {},
+      },
+    ],
+  };
 }
 
 export function loadProjectStore(): ProjectStoreV3 {
@@ -32,19 +60,7 @@ export function loadProjectStore(): ProjectStoreV3 {
 
   // 기존 v2 단일 워크스페이스 데이터 자동 마이그레이션
   const legacy = loadWorkspaceSnapshot();
-  const defaultId = 'slot_default';
-  const initialStore: ProjectStoreV3 = {
-    version: 3,
-    activeSlotId: defaultId,
-    slots: [
-      {
-        id: defaultId,
-        name: '기본 프로젝트',
-        updatedAt: legacy?.savedAt || new Date().toISOString(),
-        snapshot: legacy || {},
-      },
-    ],
-  };
+  const initialStore = createDefaultProjectStore(legacy);
   saveProjectStore(initialStore);
   return initialStore;
 }
@@ -75,20 +91,37 @@ export function clearWorkspaceSnapshot(): void {
   }
 }
 
-export function exportWorkspaceJson(snapshot: WorkspaceSnapshot, slotName = '생기부백업'): void {
-  const dataStr = JSON.stringify(snapshot, null, 2);
+function triggerJsonDownload(payload: unknown, fileName: string): void {
+  const dataStr = JSON.stringify(payload, null, 2);
   const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const d = new Date();
-  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const safeName = slotName.replace(/[^\w가-힣-]/g, '_');
   a.href = url;
-  a.download = `vibehong_${safeName}_${stamp}.json`;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+function todayStamp(): string {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function exportWorkspaceJson(snapshot: WorkspaceSnapshot, slotName = '생기부백업'): void {
+  const safeName = slotName.replace(/[^\w가-힣-]/g, '_');
+  triggerJsonDownload(snapshot, `vibehong_${safeName}_${todayStamp()}.json`);
+}
+
+export function exportAllSlotsJson(store: ProjectStoreV3): void {
+  const payload: AllSlotsBackupPayload = {
+    kind: 'all-slots',
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    store,
+  };
+  triggerJsonDownload(payload, `vibehong_전체슬롯_${todayStamp()}.json`);
 }
 
 export async function parseWorkspaceJson(file: File): Promise<Partial<WorkspaceSnapshot>> {
@@ -100,19 +133,62 @@ export async function parseWorkspaceJson(file: File): Promise<Partial<WorkspaceS
   return data as Partial<WorkspaceSnapshot>;
 }
 
+export async function parseBackupFile(file: File): Promise<ParsedBackupResult> {
+  const text = await file.text();
+  const data = JSON.parse(text) as Record<string, unknown>;
+  if (typeof data !== 'object' || data === null) {
+    throw new Error('올바른 JSON 백업 파일이 아닙니다.');
+  }
+  if (
+    data.kind === 'all-slots' &&
+    typeof data.store === 'object' &&
+    data.store !== null &&
+    Array.isArray((data.store as ProjectStoreV3).slots) &&
+    (data.store as ProjectStoreV3).slots.length > 0
+  ) {
+    return { kind: 'all-slots', store: data.store as ProjectStoreV3 };
+  }
+  return { kind: 'single', snapshot: data as Partial<WorkspaceSnapshot> };
+}
+
+export function loadApiKeyStorageMode(): ApiKeyStorageMode {
+  try {
+    const mode = localStorage.getItem(API_KEY_MODE_STORAGE_KEY);
+    return mode === 'session' ? 'session' : 'local';
+  } catch {
+    return 'local';
+  }
+}
+
 export function loadSavedApiKey(): string {
   try {
+    const mode = loadApiKeyStorageMode();
+    if (mode === 'session') {
+      return (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(API_KEY_STORAGE_KEY) : null) || '';
+    }
     return localStorage.getItem(API_KEY_STORAGE_KEY) || '';
   } catch {
     return '';
   }
 }
 
-export function persistApiKey(key: string): void {
+export function persistApiKey(key: string, mode: ApiKeyStorageMode = loadApiKeyStorageMode()): void {
   try {
     const trimmed = key.trim();
-    if (trimmed) localStorage.setItem(API_KEY_STORAGE_KEY, trimmed);
-    else localStorage.removeItem(API_KEY_STORAGE_KEY);
+    localStorage.setItem(API_KEY_MODE_STORAGE_KEY, mode);
+    if (mode === 'session') {
+      localStorage.removeItem(API_KEY_STORAGE_KEY);
+      if (typeof sessionStorage !== 'undefined') {
+        if (trimmed) sessionStorage.setItem(API_KEY_STORAGE_KEY, trimmed);
+        else sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+      }
+    } else {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+      }
+      if (trimmed) localStorage.setItem(API_KEY_STORAGE_KEY, trimmed);
+      else localStorage.removeItem(API_KEY_STORAGE_KEY);
+    }
   } catch {
     // ignore
   }

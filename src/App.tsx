@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ProgressOverlay } from './components/common/ProgressOverlay';
 import { ToastBanner } from './components/common/ToastBanner';
 import { GradeSelectionScreen } from './components/layout/GradeSelectionScreen';
@@ -12,173 +12,125 @@ import { useSessionStats } from './hooks/useSessionStats';
 import { useSubjectActions } from './hooks/useSubjectActions';
 import { useTheme } from './hooks/useTheme';
 import { useToolsActions } from './hooks/useToolsActions';
-import { useWorkspaceStorage } from './hooks/useWorkspaceStorage';
-import type { GradeLevel, SubStepState, WorkspaceId } from './types/domain';
-import type { ConfirmModalState, GenerationProgress, ToastMessage } from './types/neis';
+import { useSettingsStore } from './stores/useSettingsStore';
+import { useUiStore } from './stores/useUiStore';
+import { useWorkspaceStore } from './stores/useWorkspaceStore';
+import type { GradeLevel } from './types/domain';
 import { analyzeDuplicates } from './utils/neis';
-import { loadSavedApiKey, persistApiKey } from './utils/storage';
 import { parseTransferNumbers } from './utils/text';
 
 export function App() {
   const { darkMode, toggleDarkMode } = useTheme();
-  const storage = useWorkspaceStorage();
   const { stats: sessionStats, recordUsage } = useSessionStats();
 
-  const [workspace, setWorkspace] = useState<WorkspaceId>('subject');
-  const [subStep, setSubStep] = useState<SubStepState>({
-    subject: 'setup',
-    behavior: 'setup',
-    creative: 'setup',
-    tools: 'similar',
-  });
-  const [headerFolded, setHeaderFolded] = useState(false);
-  const [apiKey, setApiKey] = useState<string>(() => loadSavedApiKey());
-  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
-  const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
-  const [showOfficerModal, setShowOfficerModal] = useState(false);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [progress, setProgress] = useState<GenerationProgress>({
-    active: false,
-    label: '',
-    current: 0,
-    total: 0,
-  });
-  const [confirmModal, setConfirmModal] = useState<ConfirmModalState>({
-    isOpen: false,
-    message: '',
-    onConfirm: null,
-  });
+  const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
+  const selectedModel = useWorkspaceStore((s) => s.selectedModel);
+  const transferNumbers = useWorkspaceStore((s) => s.transferNumbers);
+  const subjectResults = useWorkspaceStore((s) => s.subjectResults);
+  const tempSubjectResults = useWorkspaceStore((s) => s.tempSubjectResults);
+  const creativeResults = useWorkspaceStore((s) => s.creativeResults);
+  const tempCreativeResults = useWorkspaceStore((s) => s.tempCreativeResults);
+  const similarSentenceResults = useWorkspaceStore((s) => s.similarSentenceResults);
+  const storageError = useWorkspaceStore((s) => s.storageError);
+  const hydrateFromDb = useWorkspaceStore((s) => s.hydrateFromDb);
+  const clearStorageError = useWorkspaceStore((s) => s.clearStorageError);
+  const setGradeLevel = useWorkspaceStore((s) => s.setGradeLevel);
+  const createProjectSlot = useWorkspaceStore((s) => s.createProjectSlot);
 
-  const abortRef = useRef<AbortController | null>(null);
-  const startAbortable = useCallback(() => {
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    return ctrl.signal;
-  }, []);
-  const clearAbort = useCallback(() => {
-    abortRef.current = null;
-  }, []);
-  const abortActive = useCallback(() => {
-    abortRef.current?.abort();
-  }, []);
+  const apiKey = useSettingsStore((s) => s.apiKey);
+  const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
+
+  const toast = useUiStore((s) => s.toast);
+  const progress = useUiStore((s) => s.progress);
+  const setToast = useUiStore((s) => s.setToast);
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+  const setSubStep = useUiStore((s) => s.setSubStep);
+  const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
+  const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const abortActive = useUiStore((s) => s.abortActive);
+
+  // IndexedDB 하이드레이션 및 공유 프리셋 URL 해시(#preset=...) 자동 감지
+  useEffect(() => {
+    void hydrateFromDb();
+    void hydrateSettings();
+
+    const checkPresetHash = () => {
+      const m = window.location.hash.match(/#preset=([A-Za-z0-9_-]+)/);
+      if (m?.[1]) {
+        setShowPresetShareModal(true, m[1]);
+      }
+    };
+    checkPresetHash();
+    window.addEventListener('hashchange', checkPresetHash);
+    return () => window.removeEventListener('hashchange', checkPresetHash);
+  }, [hydrateFromDb, hydrateSettings, setShowPresetShareModal]);
+
+  // 브라우저 저장 공간 오류 시 즉시 토스트 경고
+  useEffect(() => {
+    if (!storageError) return;
+    setToast({ type: 'error', message: storageError });
+    clearStorageError();
+  }, [storageError, setToast, clearStorageError]);
 
   const config = useMemo(
     () => ({
       apiKey,
-      model: storage.selectedModel,
+      model: selectedModel,
       onModelUsage: recordUsage,
     }),
-    [apiKey, storage.selectedModel, recordUsage],
+    [apiKey, selectedModel, recordUsage],
   );
 
-  const transferList = useMemo(
-    () => parseTransferNumbers(storage.transferNumbers),
-    [storage.transferNumbers],
-  );
+  const transferList = useMemo(() => parseTransferNumbers(transferNumbers), [transferNumbers]);
 
-  const subjectAct = useSubjectActions({
-    storage,
-    config,
-    transferList,
-    startAbortable,
-    clearAbort,
-    setProgress,
-    setWorkspace,
-    setSubStep,
-    setToast,
-  });
-  const behaviorAct = useBehaviorActions({
-    storage,
-    config,
-    startAbortable,
-    clearAbort,
-    setProgress,
-    setWorkspace,
-    setSubStep,
-    setToast,
-  });
-  const creativeAct = useCreativeActions({
-    storage,
-    config,
-    transferList,
-    startAbortable,
-    clearAbort,
-    setProgress,
-    setWorkspace,
-    setSubStep,
-    setToast,
-  });
-  const toolsAct = useToolsActions({
-    storage,
-    config,
-    startAbortable,
-    clearAbort,
-    setProgress,
-    setToast,
-  });
-
-  const askConfirm = (message: string, onConfirm: () => void) =>
-    setConfirmModal({ isOpen: true, message, onConfirm });
+  const subjectAct = useSubjectActions({ config, transferList });
+  const behaviorAct = useBehaviorActions({ config });
+  const creativeAct = useCreativeActions({ config, transferList });
+  const toolsAct = useToolsActions({ config });
 
   const duplicates = useMemo(
     () => ({
       subject: analyzeDuplicates(
-        storage.subjectResults,
+        subjectResults,
         (item, idx) => `${(item.position ?? idx) + 1}번`,
       ),
       tempSubject: analyzeDuplicates(
-        storage.tempSubjectResults,
+        tempSubjectResults,
         (item, idx) => `${item.studentNo ?? idx + 1}번`,
       ),
       creative: analyzeDuplicates(
-        storage.creativeResults,
+        creativeResults,
         (item, idx) => `${item.studentNo ?? idx + 1}번`,
       ),
       tempCreative: analyzeDuplicates(
-        storage.tempCreativeResults,
+        tempCreativeResults,
         (item, idx) => `${item.studentNo ?? idx + 1}번`,
       ),
-      similar: analyzeDuplicates(storage.similarSentenceResults, (_, idx) => `${idx + 1}번`),
+      similar: analyzeDuplicates(similarSentenceResults, (_, idx) => `${idx + 1}번`),
     }),
     [
-      storage.subjectResults,
-      storage.tempSubjectResults,
-      storage.creativeResults,
-      storage.tempCreativeResults,
-      storage.similarSentenceResults,
+      subjectResults,
+      tempSubjectResults,
+      creativeResults,
+      tempCreativeResults,
+      similarSentenceResults,
     ],
   );
 
-  const handleSaveApiKey = (nextKey: string) => {
-    setApiKey(nextKey);
-    persistApiKey(nextKey);
-    setToast({
-      type: 'success',
-      message: nextKey ? 'Gemini API 키가 저장되었습니다.' : '저장된 API 키를 삭제했습니다.',
-    });
-  };
-
   const handleSelectGrade = (grade: GradeLevel) => {
-    storage.setGradeLevel(grade);
+    setGradeLevel(grade);
     setToast({ type: 'success', message: `${grade}학년 맞춤 어휘 모드로 설정되었습니다.` });
   };
 
   const handleStartDemo = () => {
-    storage.createProjectSlot('샘플 체험 (5학년 국어)', buildDemoWorkspaceSnapshot());
+    createProjectSlot('샘플 체험 (5학년 국어)', buildDemoWorkspaceSnapshot());
     setWorkspace('subject');
     setSubStep({ subject: 'result', behavior: 'result', creative: 'result', tools: 'similar' });
     setToast({
       type: 'info',
-      message: '샘플 체험 슬롯을 열었습니다. 금지어 하이라이트·중복 감지·나이스 빠른 복사를 바로 체험해보세요!',
+      message:
+        '샘플 체험 슬롯을 열었습니다. 금지어 하이라이트·중복 감지·나이스 미니 복사 창을 바로 체험해보세요!',
     });
-  };
-
-  const navCounts: Record<WorkspaceId, number> = {
-    subject: storage.tempSubjectResults.length || storage.subjectResults.length,
-    behavior: storage.behaviorBatchResults.length || storage.behaviorResults.length,
-    creative: storage.tempCreativeResults.length || storage.creativeResults.length,
-    tools: storage.similarSentenceResults.length + storage.cumulativeResults.length,
   };
 
   return (
@@ -186,7 +138,7 @@ export function App() {
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
       <ProgressOverlay progress={progress} onAbort={abortActive} />
 
-      {!storage.gradeLevel ? (
+      {!gradeLevel ? (
         <GradeSelectionScreen
           onSelectGrade={handleSelectGrade}
           onStartDemo={handleStartDemo}
@@ -197,110 +149,25 @@ export function App() {
         />
       ) : (
         <>
-          <StudioHeader
-            gradeLevel={storage.gradeLevel}
-            workspace={workspace}
-            onWorkspaceChange={setWorkspace}
-            onResetGrade={() => storage.setGradeLevel(null)}
-            projectSlots={storage.projectSlots}
-            activeSlotId={storage.activeSlotId}
-            onSelectSlot={(id) => {
-              storage.selectProjectSlot(id);
-              setToast({ type: 'info', message: '선택한 과목·프로젝트 슬롯으로 전환했습니다.' });
-            }}
-            onCreateSlot={(name) => {
-              storage.createProjectSlot(name);
-              setToast({ type: 'success', message: `'${name}' 슬롯을 새로 만들었습니다.` });
-            }}
-            onRenameSlot={(id, name) => {
-              storage.renameProjectSlot(id, name);
-              setToast({ type: 'success', message: `슬롯 이름을 '${name}'(으)로 변경했습니다.` });
-            }}
-            onDuplicateSlot={(id) => {
-              storage.duplicateProjectSlot(id);
-              setToast({ type: 'success', message: '현재 슬롯을 복제했습니다.' });
-            }}
-            onDeleteSlot={(id) =>
-              askConfirm('선택한 프로젝트 슬롯을 삭제할까요?', () => {
-                storage.deleteProjectSlot(id);
-                setToast({ type: 'success', message: '프로젝트 슬롯이 삭제되었습니다.' });
-              })
-            }
-            counts={navCounts}
-            darkMode={darkMode}
-            onToggleDarkMode={toggleDarkMode}
-            hasApiKey={Boolean(apiKey)}
-            onOpenApiKey={() => setShowApiKeyModal(true)}
-            onOpenWorkspaceModal={() => setShowWorkspaceModal(true)}
-            lastSavedAt={storage.lastSavedAt}
-            headerFolded={headerFolded}
-            onToggleHeaderFold={setHeaderFolded}
-          />
-
+          <StudioHeader darkMode={darkMode} onToggleDarkMode={toggleDarkMode} />
           <StudioMainContent
-            workspace={workspace}
-            subStep={subStep}
-            setSubStep={setSubStep}
-            storage={storage}
             subjectAct={subjectAct}
             behaviorAct={behaviorAct}
             creativeAct={creativeAct}
             toolsAct={toolsAct}
             sessionStats={sessionStats}
             duplicates={duplicates}
-            setToast={setToast}
-            askConfirm={askConfirm}
-            onOpenOfficerModal={() => setShowOfficerModal(true)}
           />
         </>
       )}
 
       <StudioModals
-        gradeLevel={storage.gradeLevel}
-        apiKey={apiKey}
         config={config}
         levelDef={subjectAct.levelDef}
-        copiedIds={storage.copiedIds}
-        showApiKeyModal={showApiKeyModal}
-        showWorkspaceModal={showWorkspaceModal}
-        showOfficerModal={showOfficerModal}
         uploadPreview={subjectAct.uploadPreview}
-        confirmModal={confirmModal}
-        onCloseApiKey={() => setShowApiKeyModal(false)}
-        onSaveApiKey={handleSaveApiKey}
-        onCloseWorkspace={() => setShowWorkspaceModal(false)}
-        onExportBackup={() => {
-          storage.exportBackup();
-          setToast({ type: 'success', message: '작업 백업 파일(.json)을 저장했습니다.' });
-        }}
-        onImportBackup={async (file) => {
-          try {
-            await storage.importBackup(file);
-            setShowWorkspaceModal(false);
-            setToast({ type: 'success', message: '백업 파일에서 작업 내용을 모두 복원했습니다.' });
-          } catch {
-            setToast({
-              type: 'error',
-              message: '백업 파일을 읽지 못했습니다. JSON 형식을 확인해주세요.',
-            });
-          }
-        }}
-        onResetAll={() =>
-          askConfirm(
-            '현재 슬롯의 교과·행발·창체·문장 도우미 작업 내용이 모두 초기화됩니다. (API 키와 다른 슬롯은 유지됩니다)',
-            () => {
-              storage.resetAll();
-              setShowWorkspaceModal(false);
-              setToast({ type: 'success', message: '현재 슬롯 작업 내용이 초기화되었습니다.' });
-            },
-          )
-        }
-        onCloseOfficer={() => setShowOfficerModal(false)}
         onCopy={toolsAct.handleCopy}
-        onNotify={setToast}
         onChangeUploadPreview={subjectAct.setUploadPreview}
         onApplyUploadPreview={subjectAct.applyUploadPreview}
-        onCloseConfirm={() => setConfirmModal({ isOpen: false, message: '', onConfirm: null })}
       />
     </div>
   );

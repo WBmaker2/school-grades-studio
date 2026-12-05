@@ -29,5 +29,10 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
+# Playwright test outputs
+test-results/
+playwright-report/
+
 # Legacy single-file prototype (local reference only)
 vibehong.html
+archive/vibehong.html

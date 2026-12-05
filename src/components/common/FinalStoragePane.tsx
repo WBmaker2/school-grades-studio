@@ -11,6 +11,7 @@ import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../types/neis'
 import { HighlightedNeisText } from './HighlightedNeisText';
 import { NeisMetaBar } from './NeisMetaBar';
 import { QuickCopyList } from './QuickCopyList';
+import { SentenceDiffBar } from './SentenceDiffBar';
 
 export interface StoredSentenceItem {
   id: string | number;
@@ -176,6 +177,11 @@ export function FinalStoragePane({
                         onUpdateText(idx, fixed),
                       )
                     }
+                  />
+                  <SentenceDiffBar
+                    historyKey={`${keyPrefix}_${idx}`}
+                    currentText={r.text}
+                    onRestore={(prevText) => onUpdateText(idx, prevText)}
                   />
                 </div>
               );

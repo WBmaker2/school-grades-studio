@@ -20,6 +20,7 @@ import { BatchAuditBar } from '../../common/BatchAuditBar';
 import { FinalStoragePane } from '../../common/FinalStoragePane';
 import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
+import { SentenceDiffBar } from '../../common/SentenceDiffBar';
 
 interface CreativeResultViewProps {
   creativeResults: CreativeResultItem[];
@@ -292,6 +293,11 @@ export function CreativeResultView({
                               onUpdateCreativeText(r.id, fixed),
                             )
                           }
+                        />
+                        <SentenceDiffBar
+                          historyKey={`cre_${r.id}`}
+                          currentText={r.text}
+                          onRestore={(prevText) => onUpdateCreativeText(r.id, prevText)}
                         />
                       </>
                     )}

@@ -10,6 +10,7 @@ import type {
   GradeLevel,
   WritingStyleConfig,
 } from '../types/domain';
+import { buildForbiddenOpeningHint } from '../utils/aiHelpers';
 import { checkSpelling } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
 
@@ -138,7 +139,8 @@ export async function generateBehaviorBatch(params: {
           `${r.studentNo}번: 인성(${r.personality}), 학습(${r.learning}), 교우관계(${r.social})${r.memo.trim() ? `, 관찰메모: ${r.memo.trim()}` : ''}`,
       )
       .join('\n');
-    const userQuery = `다음 ${batch.length}명의 행동발달 종합의견을 순서대로 작성하세요. list 길이는 정확히 ${batch.length}입니다.\n\n${desc}`;
+    const forbiddenHint = buildForbiddenOpeningHint(accumulated.map((r) => r.text));
+    const userQuery = `다음 ${batch.length}명의 행동발달 종합의견을 순서대로 작성하세요. list 길이는 정확히 ${batch.length}입니다.\n\n${desc}${forbiddenHint}`;
 
     const res = await callGeminiStructured(
       {
@@ -153,8 +155,41 @@ export async function generateBehaviorBatch(params: {
       throw new Error('행동발달 일괄 생성 응답 형식이 올바르지 않습니다.');
     }
 
+    let texts = res.list.map((t) => String(t ?? '').trim()).filter(Boolean);
+    if (texts.length < batch.length) {
+      const missingRows = batch.slice(texts.length);
+      const missingDesc = missingRows
+        .map(
+          (r) =>
+            `${r.studentNo}번: 인성(${r.personality}), 학습(${r.learning}), 교우관계(${r.social})${r.memo.trim() ? `, 관찰메모: ${r.memo.trim()}` : ''}`,
+        )
+        .join('\n');
+      const refillHint = buildForbiddenOpeningHint([...accumulated.map((r) => r.text), ...texts]);
+      try {
+        const refill = await callGeminiStructured(
+          {
+            ...config,
+            onStreamDelta: (preview) =>
+              onProgress(
+                `행동발달 누락 ${missingRows.length}명 보충 중...`,
+                accumulated.length,
+                total,
+                preview,
+              ),
+          },
+          `누락된 다음 ${missingRows.length}명의 행동발달 종합의견을 순서대로 작성하세요. list 길이는 정확히 ${missingRows.length}입니다.\n\n${missingDesc}${refillHint}`,
+          systemPrompt,
+        );
+        if (Array.isArray(refill.list)) {
+          texts = [...texts, ...refill.list.map((t) => String(t ?? '').trim()).filter(Boolean)];
+        }
+      } catch {
+        // 보충 실패 시 확보된 결과 유지
+      }
+    }
+
     batch.forEach((row, i) => {
-      const txt = res.list?.[i];
+      const txt = texts[i];
       if (!txt) return;
       accumulated.push({
         id: `bb_${Date.now()}_${row.studentNo}`,

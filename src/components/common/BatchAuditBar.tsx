@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { AlertTriangle, CheckCircle2, Filter, Loader2, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Filter, Loader2, ShieldAlert, Sparkles } from 'lucide-react';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useUiStore } from '../../stores/useUiStore';
 import type { DuplicateInfo } from '../../types/neis';
 import { checkNeisWarnings, getNeisByteLength } from '../../utils/neis';
 
@@ -28,6 +30,9 @@ export function BatchAuditBar({
   onToggleOnlyIssues,
   onBatchFix,
 }: BatchAuditBarProps) {
+  const customRules = useSettingsStore((s) => s.customRules);
+  const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
+
   const stats = useMemo(() => {
     let overBytes = 0;
     let warnItems = 0;
@@ -37,7 +42,7 @@ export function BatchAuditBar({
     items.forEach((it, idx) => {
       if (it.isBlank || !it.text.trim()) return;
       const isOver = getNeisByteLength(it.text) > byteLimit;
-      const hasWarn = checkNeisWarnings(it.text).length > 0;
+      const hasWarn = checkNeisWarnings(it.text, customRules).length > 0;
       const hasDup = Boolean(duplicates[it.id ?? idx]);
       if (isOver) overBytes++;
       if (hasWarn) warnItems++;
@@ -46,7 +51,7 @@ export function BatchAuditBar({
     });
 
     return { overBytes, warnItems, dupItems, totalIssues };
-  }, [items, byteLimit, duplicates]);
+  }, [items, byteLimit, duplicates, customRules]);
 
   if (items.length === 0) return null;
 
@@ -84,6 +89,16 @@ export function BatchAuditBar({
       </div>
 
       <div className="flex items-center gap-1.5 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setShowCustomRulesModal(true)}
+          className="nav-utility-btn px-2.5 py-1.5 rounded-xl font-bold border inline-flex items-center gap-1 cursor-pointer"
+          title="학교·교사 커스텀 금지어 사전 설정"
+        >
+          <ShieldAlert size={12} className="text-amber-500" />
+          <span>금지어 사전{customRules.length > 0 ? ` (${customRules.length})` : ''}</span>
+        </button>
+
         {stats.totalIssues > 0 && (
           <button
             type="button"

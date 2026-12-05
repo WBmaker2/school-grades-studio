@@ -6,46 +6,43 @@ import {
   regenerateCreativeItem,
 } from '../services/creativeGenerator';
 import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
-import type { SubStepState, WorkspaceId } from '../types/domain';
-import type { GenerationProgress, ToastMessage } from '../types/neis';
-import type { useWorkspaceStorage } from './useWorkspaceStorage';
-
-type StorageApi = ReturnType<typeof useWorkspaceStorage>;
+import { useUiStore } from '../stores/useUiStore';
+import { useWorkspaceStore } from '../stores/useWorkspaceStore';
+import { maskPromptPii } from '../utils/piiGuard';
 
 export function useCreativeActions(params: {
-  storage: StorageApi;
   config: GeminiRequestConfig;
   transferList: number[];
-  startAbortable: () => AbortSignal;
-  clearAbort: () => void;
-  setProgress: (p: GenerationProgress) => void;
-  setWorkspace: (w: WorkspaceId) => void;
-  setSubStep: React.Dispatch<React.SetStateAction<SubStepState>>;
-  setToast: (msg: ToastMessage | null) => void;
 }) {
-  const {
-    storage,
-    config,
-    transferList,
-    startAbortable,
-    clearAbort,
-    setProgress,
-    setWorkspace,
-    setSubStep,
-    setToast,
-  } = params;
+  const { config, transferList } = params;
+
+  const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
+  const writingStyle = useWorkspaceStore((s) => s.writingStyle);
+  const creativeData = useWorkspaceStore((s) => s.creativeData);
+  const creativeResults = useWorkspaceStore((s) => s.creativeResults);
+  const setCreativeResults = useWorkspaceStore((s) => s.setCreativeResults);
+  const setTempCreativeResults = useWorkspaceStore((s) => s.setTempCreativeResults);
+  const pushSentenceHistory = useWorkspaceStore((s) => s.pushSentenceHistory);
+
+  const startAbortable = useUiStore((s) => s.startAbortable);
+  const clearAbort = useUiStore((s) => s.clearAbort);
+  const setProgress = useUiStore((s) => s.setProgress);
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+  const setSubStep = useUiStore((s) => s.setSubStep);
+  const setToast = useUiStore((s) => s.setToast);
+  const requestPiiDecision = useUiStore((s) => s.requestPiiDecision);
+
   const [isGenerating, setIsGenerating] = useState(false);
   const [wasInterrupted, setWasInterrupted] = useState(false);
 
-  const byteLimit = getNeisByteLimit('creative', storage.creativeData.category);
+  const byteLimit = getNeisByteLimit('creative', creativeData.category);
   const remainingToResume = wasInterrupted
-    ? Math.max(0, storage.creativeData.studentCount - storage.creativeResults.length)
+    ? Math.max(0, creativeData.studentCount - creativeResults.length)
     : 0;
 
   const runCreativeGeneration = async (resume: boolean) => {
-    if (!storage.gradeLevel) return;
-    const { category, creativeMode, selectedEvents, sentencesPerStudent, customInput } =
-      storage.creativeData;
+    if (!gradeLevel) return;
+    const { category, creativeMode, selectedEvents, sentencesPerStudent, customInput } = creativeData;
 
     if (category === '자율활동') {
       if (creativeMode === 'option1' && selectedEvents.length !== sentencesPerStudent) {
@@ -64,31 +61,43 @@ export function useCreativeActions(params: {
       return;
     }
 
+    const decision = await requestPiiDecision(`${customInput}\n${writingStyle.exampleText}`);
+    if (decision === 'cancel') return;
+
+    const dataToSend =
+      decision === 'mask'
+        ? { ...creativeData, customInput: maskPromptPii(creativeData.customInput) }
+        : creativeData;
+    const styleToSend =
+      decision === 'mask'
+        ? { ...writingStyle, exampleText: maskPromptPii(writingStyle.exampleText) }
+        : writingStyle;
+
     const signal = startAbortable();
     setIsGenerating(true);
     setToast(null);
     if (!resume) {
-      storage.setCreativeResults([]);
+      setCreativeResults([]);
       setWasInterrupted(false);
     }
 
     try {
       const { results } = await generateCreativeBatch({
         config: { ...config, signal },
-        gradeLevel: storage.gradeLevel,
-        writingStyle: storage.writingStyle,
-        data: storage.creativeData,
+        gradeLevel,
+        writingStyle: styleToSend,
+        data: dataToSend,
         transferList,
-        existingResults: resume ? storage.creativeResults : [],
+        existingResults: resume ? creativeResults : [],
         onProgress: (label, current, total, streamPreview) =>
           setProgress({ active: true, label, current, total, streamPreview }),
         onPartialResults: (partial) => {
-          storage.setCreativeResults(partial);
+          setCreativeResults(partial);
           setWorkspace('creative');
           setSubStep((p) => ({ ...p, creative: 'result' }));
         },
       });
-      storage.setCreativeResults(results);
+      setCreativeResults(results);
       setWasInterrupted(false);
       setWorkspace('creative');
       setSubStep((p) => ({ ...p, creative: 'result' }));
@@ -111,17 +120,17 @@ export function useCreativeActions(params: {
   };
 
   const addMoreCreative = async (count: number) => {
-    if (!storage.gradeLevel) return;
+    if (!gradeLevel) return;
     setIsGenerating(true);
     try {
       const list = await generateAdditionalCreative(
         config,
-        storage.gradeLevel,
-        storage.creativeData,
+        gradeLevel,
+        creativeData,
         count,
-        storage.writingStyle,
+        writingStyle,
       );
-      storage.setCreativeResults((prev) => [...prev, ...list]);
+      setCreativeResults((prev) => [...prev, ...list]);
       setToast({ type: 'success', message: `${list.length}개의 문장이 추가되었습니다.` });
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : '추가 생성 오류' });
@@ -131,25 +140,21 @@ export function useCreativeActions(params: {
   };
 
   const regenerateCreative = async (id: string | number) => {
-    if (!storage.gradeLevel) return;
-    const target = storage.creativeResults.find((item) => item.id === id);
+    if (!gradeLevel) return;
+    const target = creativeResults.find((item) => item.id === id);
     if (!target) return;
-    storage.setCreativeResults((prev) =>
+    setCreativeResults((prev) =>
       prev.map((item) => (item.id === id ? { ...item, isLoading: true } : item)),
     );
     try {
-      const fixed = await regenerateCreativeItem(
-        config,
-        storage.gradeLevel,
-        target.text,
-        storage.writingStyle,
-      );
-      storage.setCreativeResults((prev) =>
+      const fixed = await regenerateCreativeItem(config, gradeLevel, target.text, writingStyle);
+      pushSentenceHistory(`cre_${id}`, target.text, 'AI 재작성');
+      setCreativeResults((prev) =>
         prev.map((item) => (item.id === id ? { ...item, text: fixed, isLoading: false } : item)),
       );
       setToast({ type: 'success', message: '문장이 새롭게 변환되었습니다.' });
     } catch (err) {
-      storage.setCreativeResults((prev) =>
+      setCreativeResults((prev) =>
         prev.map((item) => (item.id === id ? { ...item, isLoading: false } : item)),
       );
       setToast({ type: 'error', message: err instanceof Error ? err.message : '문장 재작성 실패' });
@@ -157,13 +162,13 @@ export function useCreativeActions(params: {
   };
 
   const mergeCreativeToTemp = () => {
-    if (storage.creativeResults.length === 0) {
+    if (creativeResults.length === 0) {
       setToast({ type: 'error', message: '합칠 문장이 없습니다.' });
       return;
     }
-    storage.setTempCreativeResults((prev) => {
+    setTempCreativeResults((prev) => {
       const next = [...prev];
-      storage.creativeResults.forEach((item, idx) => {
+      creativeResults.forEach((item, idx) => {
         if (next[idx]) {
           next[idx] = {
             ...next[idx],

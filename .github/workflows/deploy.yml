@@ -30,8 +30,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test, Typecheck & Build
-        run: npm test && npm run typecheck && npm run build
+      - name: Lint, Test, Typecheck & Build
+        run: npm run lint && npm test && npm run typecheck && npm run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

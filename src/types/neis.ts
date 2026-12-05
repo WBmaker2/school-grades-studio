@@ -7,11 +7,24 @@ export interface NeisWarningRule {
   tip: string;
 }
 
+export interface CustomNeisRule {
+  id: string;
+  keyword: string;
+  level: WarningSeverity;
+  tip: string;
+}
+
 export interface NeisWarning {
   category: string;
   level: WarningSeverity;
   matched: string[];
   tip: string;
+}
+
+export interface PiiFinding {
+  category: string;
+  severity: 'high' | 'medium';
+  matches: string[];
 }
 
 export interface DuplicateInfo {
@@ -71,6 +84,7 @@ export interface UploadPreviewState {
   itemId: string;
   fileName: string;
   missingNumbers: number[];
+  strippedPersonalInfo?: string[];
   multiItems: MultiItemPreview[] | null;
   standards: string[];
   topicText: string;

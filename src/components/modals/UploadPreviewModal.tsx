@@ -1,4 +1,4 @@
-import { XCircle } from 'lucide-react';
+import { ShieldCheck, XCircle } from 'lucide-react';
 import type { LevelDef } from '../../types/domain';
 import type { UploadPreviewState } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
@@ -35,6 +35,16 @@ export function UploadPreviewModal({
             {preview.fileName} — 인식된 내용을 검토한 뒤 설정에 적용하세요.
           </p>
         </div>
+
+        {preview.strippedPersonalInfo && preview.strippedPersonalInfo.length > 0 && (
+          <div className="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+            <ShieldCheck size={15} className="mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              개인정보 보호를 위해 <strong>{preview.strippedPersonalInfo.join(', ')}</strong> 항목을 브라우저
+              메모리에서 즉시 제외하고 번호·등급 정보만 안전하게 불러왔습니다.
+            </span>
+          </div>
+        )}
 
         {preview.missingNumbers.length > 0 && (
           <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs font-semibold text-amber-800 dark:text-amber-200">

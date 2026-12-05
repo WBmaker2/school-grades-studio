@@ -2,9 +2,9 @@ import type { useBehaviorActions } from '../../hooks/useBehaviorActions';
 import type { useCreativeActions } from '../../hooks/useCreativeActions';
 import type { useSubjectActions } from '../../hooks/useSubjectActions';
 import type { useToolsActions } from '../../hooks/useToolsActions';
-import type { useWorkspaceStorage } from '../../hooks/useWorkspaceStorage';
-import type { SubStepState, WorkspaceId } from '../../types/domain';
-import type { DuplicateInfo, SessionStats, ToastMessage } from '../../types/neis';
+import { useUiStore } from '../../stores/useUiStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import type { DuplicateInfo, SessionStats } from '../../types/neis';
 import { makeEvalItem, MAX_EVAL_ITEMS } from '../../utils/evalLevels';
 import { BehaviorWorkspace } from '../workspaces/behavior/BehaviorWorkspace';
 import { CreativeWorkspace } from '../workspaces/creative/CreativeWorkspace';
@@ -13,10 +13,6 @@ import { ToolsWorkspace } from '../workspaces/tools/ToolsWorkspace';
 import { StudioFooter } from './StudioFooter';
 
 interface StudioMainContentProps {
-  workspace: WorkspaceId;
-  subStep: SubStepState;
-  setSubStep: React.Dispatch<React.SetStateAction<SubStepState>>;
-  storage: ReturnType<typeof useWorkspaceStorage>;
   subjectAct: ReturnType<typeof useSubjectActions>;
   behaviorAct: ReturnType<typeof useBehaviorActions>;
   creativeAct: ReturnType<typeof useCreativeActions>;
@@ -29,26 +25,24 @@ interface StudioMainContentProps {
     tempCreative: Record<string | number, DuplicateInfo>;
     similar: Record<string | number, DuplicateInfo>;
   };
-  setToast: (msg: ToastMessage | null) => void;
-  askConfirm: (message: string, onConfirm: () => void) => void;
-  onOpenOfficerModal: () => void;
 }
 
 export function StudioMainContent({
-  workspace,
-  subStep,
-  setSubStep,
-  storage,
   subjectAct,
   behaviorAct,
   creativeAct,
   toolsAct,
   sessionStats,
   duplicates,
-  setToast,
-  askConfirm,
-  onOpenOfficerModal,
 }: StudioMainContentProps) {
+  const storage = useWorkspaceStore();
+  const workspace = useUiStore((s) => s.workspace);
+  const subStep = useUiStore((s) => s.subStep);
+  const setSubStep = useUiStore((s) => s.setSubStep);
+  const setToast = useUiStore((s) => s.setToast);
+  const askConfirm = useUiStore((s) => s.askConfirm);
+  const setShowOfficerModal = useUiStore((s) => s.setShowOfficerModal);
+
   if (!storage.gradeLevel) return null;
 
   return (
@@ -111,6 +105,7 @@ export function StudioMainContent({
                   storage.setSubjectResults((prev) =>
                     prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
                   ),
+                'subj',
               )
             }
             onAddMore={subjectAct.addMoreSubject}
@@ -228,7 +223,11 @@ export function StudioMainContent({
               )
             }
             onExportBatchExcel={() =>
-              toolsAct.handleExportExcel('vibehong_행동발달_학급일괄', storage.behaviorBatchResults, 1500)
+              toolsAct.handleExportExcel(
+                'vibehong_행동발달_학급일괄',
+                storage.behaviorBatchResults,
+                1500,
+              )
             }
             onExportBatchHwp={() =>
               toolsAct.handleExportHwp('vibehong_행동발달_학급일괄', storage.behaviorBatchResults, 1500)
@@ -264,7 +263,7 @@ export function StudioMainContent({
             remainingToResume={creativeAct.remainingToResume}
             onChangeData={storage.setCreativeData}
             onTransferNumbersChange={storage.setTransferNumbers}
-            onOpenOfficerModal={onOpenOfficerModal}
+            onOpenOfficerModal={() => setShowOfficerModal(true)}
             onGenerate={creativeAct.generateCreative}
             onResumeGenerate={creativeAct.resumeCreative}
             onBatchFix={() =>
@@ -276,6 +275,7 @@ export function StudioMainContent({
                   storage.setCreativeResults((prev) =>
                     prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
                   ),
+                'cre',
               )
             }
             onAddMore={creativeAct.addMoreCreative}

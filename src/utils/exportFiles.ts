@@ -1,3 +1,4 @@
+import type { CustomNeisRule } from '../types/neis';
 import { buildHwpxBlob, type HwpxRow } from './exportHwpx';
 import { checkNeisWarnings, getNeisByteLength } from './neis';
 
@@ -8,21 +9,55 @@ export interface ExportableRow {
   position?: number;
 }
 
+const THIN_BORDER = {
+  top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+  bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+  left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+  right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+};
+
 /**
- * SheetJS(XLSX) 기반 서식 유지 엑셀(.xlsx) 내보내기 (필요 시점 동적 로드)
+ * ExcelJS 기반 서식(헤더 음영·틀 고정·줄바꿈·경고 행 강조) 포함 엑셀(.xlsx) Buffer 생성
  */
-export async function downloadAsExcel(
-  title: string,
+export async function buildExcelBuffer(
   data: Array<string | ExportableRow>,
   byteLimit = 1500,
-): Promise<{ ok: boolean; message: string }> {
-  if (!data || data.length === 0) {
-    return { ok: false, message: '저장할 데이터가 없습니다.' };
+  customRules: CustomNeisRule[] = [],
+): Promise<ArrayBuffer> {
+  const excelMod = await import('exceljs');
+  const WorkbookCtor =
+    excelMod.Workbook ?? (excelMod.default as { Workbook?: typeof excelMod.Workbook })?.Workbook;
+  if (!WorkbookCtor) {
+    throw new Error('엑셀 생성 모듈을 불러오지 못했습니다.');
   }
 
-  const XLSX = await import('xlsx');
+  const wb = new WorkbookCtor();
+  wb.creator = 'vibehong 생기부 스튜디오';
+  wb.created = new Date();
 
-  const rows = data.map((row, index) => {
+  const ws = wb.addWorksheet('생기부', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+
+  ws.columns = [
+    { header: '번호', key: 'no', width: 8 },
+    { header: '수준/영역', key: 'level', width: 15 },
+    { header: '글자수', key: 'chars', width: 9 },
+    { header: '나이스 바이트', key: 'bytes', width: 16 },
+    { header: '검수 상태', key: 'audit', width: 24 },
+    { header: '생기부 내용', key: 'text', width: 86 },
+  ];
+
+  const headerRow = ws.getRow(1);
+  headerRow.height = 26;
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, size: 10.5, color: { argb: 'FF1E293B' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2FF' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    cell.border = THIN_BORDER;
+  });
+
+  data.forEach((row, index) => {
     const text = typeof row === 'string' ? row : row.text || '';
     const level = typeof row === 'string' ? '일반' : row.level || '일반';
     const no =
@@ -30,46 +65,75 @@ export async function downloadAsExcel(
         ? index + 1
         : (row.studentNo ?? (row.position !== undefined ? row.position + 1 : index + 1));
     const bytes = getNeisByteLength(text);
-    const warns = checkNeisWarnings(text);
+    const warns = checkNeisWarnings(text, customRules);
+    const isOver = bytes > byteLimit;
+    const hasError = isOver || warns.some((w) => w.level === 'error');
+    const hasWarn = warns.length > 0;
     const warnLabel =
-      [bytes > byteLimit ? `바이트초과(${bytes}B)` : '', ...warns.map((w) => w.category)]
+      [isOver ? `바이트초과(${bytes}B)` : '', ...warns.map((w) => w.category)]
         .filter(Boolean)
         .join(', ') || '정상';
 
-    return {
-      번호: no,
-      '수준/영역': level,
-      글자수: text.length,
-      '나이스 바이트': `${bytes} / ${byteLimit}B`,
-      '검수 상태': warnLabel,
-      '생기부 내용': text,
-    };
+    const excelRow = ws.addRow({
+      no,
+      level,
+      chars: text.length,
+      bytes: `${bytes} / ${byteLimit}B`,
+      audit: warnLabel,
+      text,
+    });
+
+    const lines = Math.max(1, Math.ceil(text.length / 44));
+    excelRow.height = Math.min(180, Math.max(24, lines * 18));
+
+    excelRow.eachCell((cell, colNumber) => {
+      cell.font = { size: 10, color: { argb: 'FF0F172A' } };
+      cell.border = THIN_BORDER;
+      if (colNumber === 6) {
+        cell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+      } else {
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: colNumber === 5 };
+      }
+      if (hasError) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE4E6' } };
+      } else if (hasWarn) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      }
+    });
   });
 
-  const ws = XLSX.utils.json_to_sheet(rows);
-  ws['!cols'] = [
-    { wch: 8 },
-    { wch: 14 },
-    { wch: 9 },
-    { wch: 16 },
-    { wch: 24 },
-    { wch: 88 },
-  ];
-  ws['!rows'] = [
-    { hpt: 24 },
-    ...rows.map((r) => {
-      const lines = Math.max(1, Math.ceil(r['생기부 내용'].length / 44));
-      return { hpt: Math.min(180, Math.max(22, lines * 18)) };
-    }),
-  ];
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, '생기부');
-  XLSX.writeFile(wb, `${title}.xlsx`);
+/**
+ * ExcelJS 기반 서식 유지 엑셀(.xlsx) 다운로드 (필요 시점 동적 로드)
+ */
+export async function downloadAsExcel(
+  title: string,
+  data: Array<string | ExportableRow>,
+  byteLimit = 1500,
+  customRules: CustomNeisRule[] = [],
+): Promise<{ ok: boolean; message: string }> {
+  if (!data || data.length === 0) {
+    return { ok: false, message: '저장할 데이터가 없습니다.' };
+  }
+
+  const buffer = await buildExcelBuffer(data, byteLimit, customRules);
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${title}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 
   return {
     ok: true,
-    message: `${title}.xlsx 엑셀 파일이 저장되었습니다. (바이트·검수 상태 열 포함)`,
+    message: `${title}.xlsx 엑셀 파일이 저장되었습니다. (헤더 서식 · 줄바꿈 · 검수 강조 포함)`,
   };
 }
 

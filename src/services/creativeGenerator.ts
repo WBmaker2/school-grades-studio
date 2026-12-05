@@ -8,6 +8,7 @@ import type {
   OfficerResultItem,
   WritingStyleConfig,
 } from '../types/domain';
+import { buildForbiddenOpeningHint } from '../utils/aiHelpers';
 import { checkSpelling, shuffle, withOfficerPrefix } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
 
@@ -74,15 +75,16 @@ export async function generateCreativeBatch(params: {
 6. 모든 문장은 '~함.', '~임.'으로 끝내세요.
 7. list의 각 원소는 한 학생의 완성된 단락이며 길이는 정확히 ${batchSize}입니다. JSON 객체 { "list": ["학생1 단락", ...] }으로 반환하세요.\n\n${gradePrompt}`;
 
+    const forbiddenHint = buildForbiddenOpeningHint(accumulated.map((r) => r.text));
     let userQuery: string;
     if (isAutonomous && perStudentActivities) {
       const batchActs = perStudentActivities.slice(start, start + batchSize);
       const assignmentText = batchActs
         .map((acts, i) => `${studentNumbers[start + i]}번 학생: ${acts.join(', ')}`)
         .join('\n');
-      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n\n[학생별 배정 활동]\n${assignmentText}\n${activityDetails ? `\n추가 특이사항(참고): ${activityDetails}\n` : ''}\n각 학생 단락의 문장 수는 배정된 활동 수와 같아야 하며 list의 길이는 정확히 ${batchSize}입니다.`;
+      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n\n[학생별 배정 활동]\n${assignmentText}\n${activityDetails ? `\n추가 특이사항(참고): ${activityDetails}\n` : ''}\n각 학생 단락의 문장 수는 배정된 활동 수와 같아야 하며 list의 길이는 정확히 ${batchSize}입니다.${forbiddenHint}`;
     } else {
-      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n학생당 문장 수: ${perStudentCount}문장\n사용자 활동 정보: "${activityDetails}"\n\n${batchSize}명 각각 서로 다른 단락(${perStudentCount}문장)을 작성하세요. list의 길이는 정확히 ${batchSize}입니다.`;
+      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n학생당 문장 수: ${perStudentCount}문장\n사용자 활동 정보: "${activityDetails}"\n\n${batchSize}명 각각 서로 다른 단락(${perStudentCount}문장)을 작성하세요. list의 길이는 정확히 ${batchSize}입니다.${forbiddenHint}`;
     }
 
     const response = await callGeminiStructured(
@@ -109,6 +111,38 @@ export async function generateCreativeBatch(params: {
       }
     } else {
       batchParagraphs = rawList;
+    }
+
+    if (batchParagraphs.length < batchSize) {
+      const deficit = batchSize - batchParagraphs.length;
+      const refillHint = buildForbiddenOpeningHint([
+        ...accumulated.map((r) => r.text),
+        ...batchParagraphs,
+      ]);
+      try {
+        const refill = await callGeminiStructured(
+          {
+            ...config,
+            onStreamDelta: (preview) =>
+              onProgress(
+                `${category} 부족분 ${deficit}명 보충 중...`,
+                accumulated.length,
+                studentCount,
+                preview,
+              ),
+          },
+          `활동 영역: ${category}\n부족한 ${deficit}명의 학생 단락(각 ${perStudentCount}문장)을 추가로 작성하세요. list 길이는 정확히 ${deficit}입니다.${refillHint}`,
+          systemPrompt,
+        );
+        if (Array.isArray(refill.list)) {
+          batchParagraphs = [
+            ...batchParagraphs,
+            ...refill.list.map((t) => String(t || '').trim()).filter(Boolean),
+          ];
+        }
+      } catch {
+        // 보충 실패 시 확보된 결과 유지
+      }
     }
 
     batchParagraphs.slice(0, batchSize).forEach((text, i) => {

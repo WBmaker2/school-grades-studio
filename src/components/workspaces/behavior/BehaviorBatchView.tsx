@@ -17,6 +17,7 @@ import { analyzeDuplicates } from '../../../utils/neis';
 import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
 import { QuickCopyList } from '../../common/QuickCopyList';
+import { SentenceDiffBar } from '../../common/SentenceDiffBar';
 
 interface BehaviorBatchViewProps {
   rows: BehaviorBatchRow[];
@@ -293,6 +294,11 @@ export function BehaviorBatchView({
                           onUpdateResultText(r.id, fixed),
                         )
                       }
+                    />
+                    <SentenceDiffBar
+                      historyKey={`bb_${r.id}`}
+                      currentText={r.text}
+                      onRestore={(prevText) => onUpdateResultText(r.id, prevText)}
                     />
                   </div>
                 );

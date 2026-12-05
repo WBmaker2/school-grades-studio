@@ -5,29 +5,35 @@ import {
   generateSimilarBatch,
   runNeisAuditFix,
 } from '../services/toolsGenerator';
-import type {
-  AuditFixMode,
-  DuplicateInfo,
-  GenerationProgress,
-  NeisWarning,
-  ToastMessage,
-} from '../types/neis';
+import { useSettingsStore } from '../stores/useSettingsStore';
+import { useUiStore } from '../stores/useUiStore';
+import { useWorkspaceStore } from '../stores/useWorkspaceStore';
+import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../types/neis';
+import { runWithConcurrency } from '../utils/aiHelpers';
 import { downloadAsExcel, downloadTextAsHWP, type ExportableRow } from '../utils/exportFiles';
 import { checkNeisWarnings, getNeisByteLength } from '../utils/neis';
+import { maskPromptPii } from '../utils/piiGuard';
 import { copyToClipboard } from '../utils/text';
-import type { useWorkspaceStorage } from './useWorkspaceStorage';
 
-type StorageApi = ReturnType<typeof useWorkspaceStorage>;
+export function useToolsActions(params: { config: GeminiRequestConfig }) {
+  const { config } = params;
 
-export function useToolsActions(params: {
-  storage: StorageApi;
-  config: GeminiRequestConfig;
-  startAbortable: () => AbortSignal;
-  clearAbort: () => void;
-  setProgress: (p: GenerationProgress) => void;
-  setToast: (msg: ToastMessage | null) => void;
-}) {
-  const { storage, config, startAbortable, clearAbort, setProgress, setToast } = params;
+  const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
+  const writingStyle = useWorkspaceStore((s) => s.writingStyle);
+  const similarSentenceData = useWorkspaceStore((s) => s.similarSentenceData);
+  const cumulativeData = useWorkspaceStore((s) => s.cumulativeData);
+  const setCopiedIds = useWorkspaceStore((s) => s.setCopiedIds);
+  const setSimilarSentenceResults = useWorkspaceStore((s) => s.setSimilarSentenceResults);
+  const setCumulativeResults = useWorkspaceStore((s) => s.setCumulativeResults);
+  const pushSentenceHistory = useWorkspaceStore((s) => s.pushSentenceHistory);
+
+  const customRules = useSettingsStore((s) => s.customRules);
+
+  const startAbortable = useUiStore((s) => s.startAbortable);
+  const clearAbort = useUiStore((s) => s.clearAbort);
+  const setProgress = useUiStore((s) => s.setProgress);
+  const setToast = useUiStore((s) => s.setToast);
+  const requestPiiDecision = useUiStore((s) => s.requestPiiDecision);
 
   const [busyAuditId, setBusyAuditId] = useState<string | null>(null);
   const [isFixingBatch, setIsFixingBatch] = useState(false);
@@ -42,7 +48,7 @@ export function useToolsActions(params: {
       }
       const ok = await copyToClipboard(text);
       if (ok) {
-        if (trackId) storage.setCopiedIds((prev) => ({ ...prev, [trackId]: true }));
+        if (trackId) setCopiedIds((prev) => ({ ...prev, [trackId]: true }));
         setToast({
           type: 'success',
           message: '클립보드에 복사되었습니다. 나이스(NEIS)에 붙여넣기(Ctrl+V)하세요.',
@@ -51,15 +57,15 @@ export function useToolsActions(params: {
         setToast({ type: 'error', message: '복사에 실패했습니다. 직접 선택해 복사해주세요.' });
       }
     },
-    [storage, setToast],
+    [setCopiedIds, setToast],
   );
 
   const handleExportExcel = useCallback(
     async (title: string, data: Array<string | ExportableRow>, byteLimit = 1500) => {
-      const res = await downloadAsExcel(title, data, byteLimit);
+      const res = await downloadAsExcel(title, data, byteLimit, customRules);
       setToast({ type: res.ok ? 'success' : 'error', message: res.message });
     },
-    [setToast],
+    [setToast, customRules],
   );
 
   const handleExportHwp = useCallback(
@@ -76,19 +82,25 @@ export function useToolsActions(params: {
       text: string,
       mode: AuditFixMode,
       apply: (fixed: string) => void,
-      extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+      extra?: { byteLimit?: number; warnings?: NeisWarning[]; historyKey?: string },
     ) => {
-      if (!storage.gradeLevel) return;
+      if (!gradeLevel) return;
       setBusyAuditId(auditKey);
       try {
         const fixed = await runNeisAuditFix({
           config,
-          gradeLevel: storage.gradeLevel,
+          gradeLevel,
           text,
           mode,
           byteLimit: extra?.byteLimit,
           warnings: extra?.warnings,
         });
+        const labelMap: Record<AuditFixMode, string> = {
+          shorten: '바이트 축약',
+          sanitize: '유의어 순화',
+          dedup: '중복 해소',
+        };
+        pushSentenceHistory(extra?.historyKey || auditKey, text, labelMap[mode]);
         apply(fixed);
         const msgMap: Record<AuditFixMode, string> = {
           shorten: '나이스 바이트 기준에 맞춰 문장을 축약했습니다.',
@@ -105,11 +117,11 @@ export function useToolsActions(params: {
         setBusyAuditId(null);
       }
     },
-    [config, storage.gradeLevel, setToast],
+    [config, gradeLevel, pushSentenceHistory, setToast],
   );
 
   /**
-   * 경고가 있는 문장만 추려 순차 일괄 보정(바이트 초과 -> 유의어 -> 중복 순)
+   * 경고가 있는 문장만 추려 제한 동시성(concurrency=2, RPM 15 보호)으로 병렬 일괄 보정
    */
   const handleBatchAuditFix = useCallback(
     async <T extends { id: string | number; text: string; isBlank?: boolean }>(
@@ -117,13 +129,14 @@ export function useToolsActions(params: {
       byteLimit: number,
       duplicates: Record<string | number, DuplicateInfo>,
       onApplyOne: (id: string | number, fixed: string) => void,
+      historyPrefix = 'audit',
     ) => {
-      if (!storage.gradeLevel) return;
+      if (!gradeLevel) return;
       const targets = items.filter((it) => {
         if (it.isBlank || !it.text.trim()) return false;
         return (
           getNeisByteLength(it.text) > byteLimit ||
-          checkNeisWarnings(it.text).length > 0 ||
+          checkNeisWarnings(it.text, customRules).length > 0 ||
           Boolean(duplicates[it.id])
         );
       });
@@ -134,20 +147,25 @@ export function useToolsActions(params: {
 
       const signal = startAbortable();
       setIsFixingBatch(true);
-      setProgress({ active: true, label: '검수 문장 일괄 보정 중...', current: 0, total: targets.length });
+      setProgress({
+        active: true,
+        label: `검수 문장 병렬 일괄 보정 중... (0/${targets.length})`,
+        current: 0,
+        total: targets.length,
+      });
       let fixedCount = 0;
       let failedCount = 0;
 
       try {
-        for (let i = 0; i < targets.length; i++) {
-          const item = targets[i];
-          const isOver = getNeisByteLength(item.text) > byteLimit;
-          const warns = checkNeisWarnings(item.text);
-          const mode: AuditFixMode = isOver ? 'shorten' : warns.length > 0 ? 'sanitize' : 'dedup';
-          try {
+        await runWithConcurrency(
+          targets,
+          async (item) => {
+            const isOver = getNeisByteLength(item.text) > byteLimit;
+            const warns = checkNeisWarnings(item.text, customRules);
+            const mode: AuditFixMode = isOver ? 'shorten' : warns.length > 0 ? 'sanitize' : 'dedup';
             const fixed = await runNeisAuditFix({
               config: { ...config, signal, timeoutMs: 25000 },
-              gradeLevel: storage.gradeLevel,
+              gradeLevel,
               text: item.text,
               mode,
               byteLimit,
@@ -155,27 +173,33 @@ export function useToolsActions(params: {
               onStreamDelta: (preview) =>
                 setProgress({
                   active: true,
-                  label: `검수 문장 일괄 보정 중... (${i + 1}/${targets.length})`,
-                  current: fixedCount,
+                  label: `검수 문장 병렬 일괄 보정 중... (${fixedCount + failedCount}/${targets.length})`,
+                  current: fixedCount + failedCount,
                   total: targets.length,
                   streamPreview: preview,
                 }),
             });
+            pushSentenceHistory(`${historyPrefix}_${item.id}`, item.text, '일괄 보정');
             onApplyOne(item.id, fixed);
-            fixedCount++;
-          } catch (itemErr) {
-            if (isAbortError(itemErr)) throw itemErr;
-            const msg = itemErr instanceof Error ? itemErr.message : '';
-            if (msg.includes('API 키')) throw itemErr;
-            failedCount++;
-          }
-          setProgress({
-            active: true,
-            label: `검수 문장 일괄 보정 중... (${i + 1}/${targets.length})`,
-            current: fixedCount + failedCount,
-            total: targets.length,
-          });
-        }
+            return fixed;
+          },
+          {
+            concurrency: 2,
+            minIntervalMs: 350,
+            signal,
+            onItemSettled: (_idx, _val, err) => {
+              if (err) failedCount++;
+              else fixedCount++;
+              setProgress({
+                active: true,
+                label: `검수 문장 병렬 일괄 보정 중... (${fixedCount + failedCount}/${targets.length})`,
+                current: fixedCount + failedCount,
+                total: targets.length,
+              });
+            },
+          },
+        );
+
         if (failedCount > 0) {
           setToast({
             type: fixedCount > 0 ? 'info' : 'error',
@@ -202,29 +226,45 @@ export function useToolsActions(params: {
         setProgress({ active: false, label: '', current: 0, total: 0 });
       }
     },
-    [config, storage.gradeLevel, startAbortable, clearAbort, setProgress, setToast],
+    [
+      config,
+      gradeLevel,
+      customRules,
+      pushSentenceHistory,
+      startAbortable,
+      clearAbort,
+      setProgress,
+      setToast,
+    ],
   );
 
   const generateSimilar = async () => {
-    if (!storage.gradeLevel) return;
-    if (!storage.similarSentenceData.inputSentence.trim()) {
+    if (!gradeLevel) return;
+    if (!similarSentenceData.inputSentence.trim()) {
       setToast({ type: 'error', message: '변환할 기준 문장을 입력해주세요.' });
       return;
     }
+    const decision = await requestPiiDecision(similarSentenceData.inputSentence);
+    if (decision === 'cancel') return;
+    const inputText =
+      decision === 'mask'
+        ? maskPromptPii(similarSentenceData.inputSentence)
+        : similarSentenceData.inputSentence;
+
     const signal = startAbortable();
     setIsGeneratingSimilar(true);
-    storage.setSimilarSentenceResults([]);
+    setSimilarSentenceResults([]);
     try {
       const results = await generateSimilarBatch({
         config: { ...config, signal },
-        gradeLevel: storage.gradeLevel,
-        writingStyle: storage.writingStyle,
-        inputSentence: storage.similarSentenceData.inputSentence,
-        count: storage.similarSentenceData.count,
+        gradeLevel,
+        writingStyle,
+        inputSentence: inputText,
+        count: similarSentenceData.count,
         onProgress: (label, current, total, streamPreview) =>
           setProgress({ active: true, label, current, total, streamPreview }),
       });
-      storage.setSimilarSentenceResults(results);
+      setSimilarSentenceResults(results);
     } catch (err) {
       setToast({
         type: isAbortError(err) ? 'info' : 'error',
@@ -238,20 +278,27 @@ export function useToolsActions(params: {
   };
 
   const generateCumulative = async () => {
-    if (!storage.cumulativeData.inputRecords.trim()) {
+    if (!cumulativeData.inputRecords.trim()) {
       setToast({ type: 'error', message: '분해할 원본 기록 문장을 입력해주세요.' });
       return;
     }
+    const decision = await requestPiiDecision(cumulativeData.inputRecords);
+    if (decision === 'cancel') return;
+    const recordsText =
+      decision === 'mask'
+        ? maskPromptPii(cumulativeData.inputRecords)
+        : cumulativeData.inputRecords;
+
     setIsGeneratingCumulative(true);
-    storage.setCumulativeResults([]);
+    setCumulativeResults([]);
     try {
       const results = await generateCumulativeList(
         config,
-        storage.cumulativeData.inputRecords,
-        storage.cumulativeData.countPerSentence,
-        storage.writingStyle,
+        recordsText,
+        cumulativeData.countPerSentence,
+        writingStyle,
       );
-      storage.setCumulativeResults(results);
+      setCumulativeResults(results);
     } catch (err) {
       setToast({ type: 'error', message: err instanceof Error ? err.message : '누가기록 생성 실패' });
     } finally {

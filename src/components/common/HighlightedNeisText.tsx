@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { NEIS_WARNING_RULES } from '../../data/neisRules';
-import type { WarningSeverity } from '../../types/neis';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import type { CustomNeisRule, WarningSeverity } from '../../types/neis';
+import { getMergedNeisRules } from '../../utils/neis';
 
 interface HighlightSegment {
   text: string;
@@ -15,16 +16,20 @@ interface MatchSpan {
   tooltip: string;
 }
 
-export function buildHighlightSegments(text: string): HighlightSegment[] {
+export function buildHighlightSegments(
+  text: string,
+  customRules: CustomNeisRule[] = [],
+): HighlightSegment[] {
   const str = String(text ?? '');
   if (!str) return [];
 
+  const rules = getMergedNeisRules(customRules);
   const spans: MatchSpan[] = [];
-  for (const rule of NEIS_WARNING_RULES) {
+  for (const rule of rules) {
     const flags = rule.regex.flags.includes('g') ? rule.regex.flags : `${rule.regex.flags}g`;
     const re = new RegExp(rule.regex.source, flags);
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(str)) !== null) {
+    let m = re.exec(str);
+    while (m !== null) {
       if (!m[0]) break;
       const leadingSpace = m[0].length - m[0].trimStart().length;
       const start = m.index + leadingSpace;
@@ -37,19 +42,18 @@ export function buildHighlightSegments(text: string): HighlightSegment[] {
           tooltip: `[${rule.category}] ${rule.tip}`,
         });
       }
+      m = re.exec(str);
     }
   }
 
   if (spans.length === 0) return [{ text: str }];
 
-  // 시작 위치 오름차순, error 우선
   spans.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (a.severity !== b.severity) return a.severity === 'error' ? -1 : 1;
     return b.end - a.end;
   });
 
-  // 겹치는 구간 제거(우선순위 높은 구간 유지)
   const merged: MatchSpan[] = [];
   let lastEnd = 0;
   for (const sp of spans) {
@@ -87,7 +91,8 @@ export function HighlightedNeisText({
   text,
   className = 'text-sm text-slate-800 dark:text-slate-100 leading-relaxed',
 }: HighlightedNeisTextProps) {
-  const segments = useMemo(() => buildHighlightSegments(text), [text]);
+  const customRules = useSettingsStore((s) => s.customRules);
+  const segments = useMemo(() => buildHighlightSegments(text, customRules), [text, customRules]);
 
   return (
     <p className={className}>

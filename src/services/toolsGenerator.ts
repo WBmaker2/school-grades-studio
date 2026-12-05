@@ -3,6 +3,7 @@ import { GRADE_LEVEL_PROMPTS } from '../data/prompts';
 import { buildStyleInstruction } from '../data/stylePresets';
 import type { GradeLevel, SimpleResultItem, WritingStyleConfig } from '../types/domain';
 import type { AuditFixMode, NeisWarning } from '../types/neis';
+import { buildForbiddenOpeningHint } from '../utils/aiHelpers';
 import { getNeisByteLength } from '../utils/neis';
 import { checkSpelling } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
@@ -25,7 +26,8 @@ export async function generateSimilarBatch(params: {
 
   for (let done = 0; done < count; done += AI_CHUNK_SIZE) {
     const batch = Math.min(AI_CHUNK_SIZE, count - done);
-    const userQuery = `원본 문장: "${inputSentence}"\n생성 개수: ${batch}개\n${done > 0 ? '앞선 변형과 도입부·어휘가 겹치지 않는 새로운 표현으로 작성하세요.\n' : ''}반드시 '~함.', '~임.' 등으로 끝내세요.`;
+    const forbiddenHint = buildForbiddenOpeningHint(collected);
+    const userQuery = `원본 문장: "${inputSentence}"\n생성 개수: ${batch}개\n${done > 0 ? '앞선 변형과 도입부·어휘가 겹치지 않는 새로운 표현으로 작성하세요.\n' : ''}반드시 '~함.', '~임.' 등으로 끝내세요. list 길이는 정확히 ${batch}입니다.${forbiddenHint}`;
     const response = await callGeminiStructured(
       {
         ...config,
@@ -37,7 +39,23 @@ export async function generateSimilarBatch(params: {
     if (!Array.isArray(response.list)) {
       throw new Error('AI 응답 형식이 올바르지 않습니다.');
     }
-    collected.push(...response.list.slice(0, batch));
+    let items = response.list.map((t) => String(t || '').trim()).filter(Boolean);
+    if (items.length < batch) {
+      const deficit = batch - items.length;
+      try {
+        const refill = await callGeminiStructured(
+          config,
+          `원본 문장: "${inputSentence}"\n부족한 유사 문장 ${deficit}개를 추가로 작성하세요.${buildForbiddenOpeningHint([...collected, ...items])}`,
+          systemPrompt,
+        );
+        if (Array.isArray(refill.list)) {
+          items = [...items, ...refill.list.map((t) => String(t || '').trim()).filter(Boolean)];
+        }
+      } catch {
+        // 확보된 결과 유지
+      }
+    }
+    collected.push(...items.slice(0, batch));
     if (count > AI_CHUNK_SIZE) {
       onProgress?.('유사 문장 분할 생성 중...', Math.min(done + batch, count), count);
     }

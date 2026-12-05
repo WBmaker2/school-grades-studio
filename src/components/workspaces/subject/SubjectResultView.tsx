@@ -11,6 +11,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { SubjectResultItem } from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
 import { levelTone } from '../../../utils/evalLevels';
@@ -19,6 +20,7 @@ import { BatchAuditBar } from '../../common/BatchAuditBar';
 import { FinalStoragePane } from '../../common/FinalStoragePane';
 import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
+import { SentenceDiffBar } from '../../common/SentenceDiffBar';
 
 interface SubjectResultViewProps {
   subjectResults: SubjectResultItem[];
@@ -81,6 +83,7 @@ export function SubjectResultView({
   onExportExcel,
   onExportHwp,
 }: SubjectResultViewProps) {
+  const customRules = useSettingsStore((s) => s.customRules);
   const [additionalCount, setAdditionalCount] = useState(1);
   const [onlyIssues, setOnlyIssues] = useState(false);
 
@@ -90,11 +93,11 @@ export function SubjectResultView({
       if (r.isBlank) return false;
       return (
         getNeisByteLength(r.text) > 1500 ||
-        checkNeisWarnings(r.text).length > 0 ||
+        checkNeisWarnings(r.text, customRules).length > 0 ||
         Boolean(subjectDuplicates[r.id])
       );
     });
-  }, [subjectResults, onlyIssues, subjectDuplicates]);
+  }, [subjectResults, onlyIssues, subjectDuplicates, customRules]);
 
   const groups = useMemo(() => {
     const out: Array<{ key: string; position: number | null; items: SubjectResultItem[] }> = [];
@@ -318,6 +321,11 @@ export function SubjectResultView({
                                   onUpdateSubjectText(r.id, fixed),
                                 )
                               }
+                            />
+                            <SentenceDiffBar
+                              historyKey={`subj_${r.id}`}
+                              currentText={r.text}
+                              onRestore={(prevText) => onUpdateSubjectText(r.id, prevText)}
                             />
                           </>
                         )}

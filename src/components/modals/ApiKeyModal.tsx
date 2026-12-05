@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, KeyRound, Loader2, ShieldCheck, Wifi, X } from 'lucide-react';
+import { ExternalLink, KeyRound, Loader2, Lock, ShieldCheck, Wifi, X } from 'lucide-react';
 import { AVAILABLE_MODELS, FIXED_MODEL_ID } from '../../data/models';
 import { testGeminiConnection } from '../../services/geminiClient';
+import type { ApiKeyStorageMode } from '../../types/domain';
 import type { ApiTestStatus } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
 
@@ -9,19 +10,28 @@ interface ApiKeyModalProps {
   open: boolean;
   onClose: () => void;
   apiKey: string;
-  onSaveKey: (key: string) => void;
+  storageMode: ApiKeyStorageMode;
+  onSaveKey: (key: string, mode: ApiKeyStorageMode) => void;
 }
 
-export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalProps) {
+export function ApiKeyModal({
+  open,
+  onClose,
+  apiKey,
+  storageMode,
+  onSaveKey,
+}: ApiKeyModalProps) {
   const [draft, setDraft] = useState(apiKey);
+  const [modeDraft, setModeDraft] = useState<ApiKeyStorageMode>(storageMode);
   const [testStatus, setTestStatus] = useState<ApiTestStatus>({ state: 'idle', message: '' });
 
   useEffect(() => {
     if (open) {
       setDraft(apiKey);
+      setModeDraft(storageMode);
       setTestStatus({ state: 'idle', message: '' });
     }
-  }, [open, apiKey]);
+  }, [open, apiKey, storageMode]);
 
   const fixedModelInfo = AVAILABLE_MODELS[0];
 
@@ -39,13 +49,13 @@ export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalPro
   };
 
   const handleSave = () => {
-    onSaveKey(draft.trim());
+    onSaveKey(draft.trim(), modeDraft);
     onClose();
   };
 
   return (
     <ModalDialog open={open} onClose={onClose} titleId="apikey-modal-title" maxWidthClass="max-w-lg">
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex justify-between items-start gap-2">
           <div>
             <h1
@@ -101,7 +111,7 @@ export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalPro
 
         <div className="space-y-1.5">
           <div className="text-xs font-bold text-slate-700 dark:text-slate-200">사용 중인 Gemini 모델</div>
-          <div className="px-3.5 py-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 space-y-1">
+          <div className="px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 space-y-1">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-sm font-bold text-slate-900 dark:text-white">
                 Gemini 3.5 Flash-Lite
@@ -154,6 +164,25 @@ export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalPro
               <span>연결 테스트</span>
             </button>
           </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={modeDraft === 'session'}
+              onChange={(e) => setModeDraft(e.target.checked ? 'session' : 'local')}
+              className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
+            />
+            <span className="text-xs leading-relaxed">
+              <strong className="text-slate-800 dark:text-slate-100 inline-flex items-center gap-1">
+                <Lock size={12} className="text-indigo-500" />
+                공용 PC 보안 모드 (브라우저를 닫으면 API 키 자동 삭제)
+              </strong>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                교무실·컴퓨터실 등 공용 PC에서는 이 옵션을 켜두면 탭/브라우저 종료 시 API 키가 남지 않습니다.
+              </span>
+            </span>
+          </label>
+
           {testStatus.state !== 'idle' && (
             <div
               className={`text-xs font-semibold px-3 py-2 rounded-xl border ${
@@ -174,7 +203,7 @@ export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalPro
             type="button"
             onClick={() => {
               setDraft('');
-              onSaveKey('');
+              onSaveKey('', modeDraft);
               onClose();
             }}
             className="px-3.5 py-2 rounded-xl font-semibold text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60 cursor-pointer"

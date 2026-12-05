@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { AlertTriangle, Loader2, RefreshCw, Scissors, Sparkles } from 'lucide-react';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { DuplicateInfo, NeisWarning } from '../../types/neis';
 import { checkNeisWarnings, getNeisByteLength } from '../../utils/neis';
 
@@ -22,11 +23,12 @@ export function NeisMetaBar({
   onSanitize,
   onRewriteDup,
 }: NeisMetaBarProps) {
+  const customRules = useSettingsStore((s) => s.customRules);
   const str = String(text || '');
   const charCount = str.length;
   const byteCount = getNeisByteLength(str);
   const isOver = byteCount > byteLimit;
-  const warnings = useMemo(() => checkNeisWarnings(str), [str]);
+  const warnings = useMemo(() => checkNeisWarnings(str, customRules), [str, customRules]);
   const hasErrorWarn = warnings.some((w) => w.level === 'error');
 
   if (!str.trim()) return null;

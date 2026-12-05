@@ -8,6 +8,7 @@ import type {
   SubjectResultItem,
   WritingStyleConfig,
 } from '../types/domain';
+import { buildForbiddenOpeningHint } from '../utils/aiHelpers';
 import { evalItemHasContent, splitCountsIntoChunks, sumLevelCounts } from '../utils/evalLevels';
 import { checkSpelling, normalizeCell, shuffle } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
@@ -201,11 +202,12 @@ export async function generateSubjectBatch(params: {
         .filter((id) => (chunk.counts[id] || 0) > 0)
         .map((id) => `${levelDef.labels[id]} 수준 ${chunk.counts[id]}개`)
         .join(', ');
+      const forbiddenBlock = buildForbiddenOpeningHint(collectedPerItem[i]);
       const diversityHint =
         cIdx > 0
-          ? `\n(분할 요청 ${cIdx + 1}/${chunks.length}회차: 앞선 문장들과 첫 어절·어휘가 겹치지 않도록 새로운 표현 위주로 작성하세요.)`
-          : '';
-      const userQuery = `평가 조건:\n${targetCriteria}\n수준 순서(높음 → 낮음): ${levelDef.ids.map((id) => levelDef.labels[id]).join(' > ')}\n요청 개수 및 수준: ${countsDescription}을 종합하여 총 ${chunk.size}개의 평가 문장을 만들어주세요.${diversityHint}`;
+          ? `\n(분할 요청 ${cIdx + 1}/${chunks.length}회차: 앞선 문장들과 첫 어절·어휘가 겹치지 않도록 새로운 표현 위주로 작성하세요.)${forbiddenBlock}`
+          : forbiddenBlock;
+      const userQuery = `평가 조건:\n${targetCriteria}\n수준 순서(높음 → 낮음): ${levelDef.ids.map((id) => levelDef.labels[id]).join(' > ')}\n요청 개수 및 수준: ${countsDescription}을 종합하여 총 ${chunk.size}개의 평가 문장을 만들어주세요. list 길이는 정확히 ${chunk.size}입니다.${diversityHint}`;
 
       const response = await callGeminiStructured(
         {
@@ -217,7 +219,7 @@ export async function generateSubjectBatch(params: {
         systemPrompt,
       );
 
-      let sentenceList = Array.isArray(response.list) ? response.list : null;
+      let sentenceList = Array.isArray(response.list) ? response.list.filter(Boolean) : null;
       if (!sentenceList && typeof response.result === 'string' && response.result.trim()) {
         sentenceList = response.result
           .split('\n')
@@ -228,8 +230,32 @@ export async function generateSubjectBatch(params: {
         throw new Error('AI 응답 형식이 올바르지 않습니다. 다시 시도해주세요.');
       }
 
+      // 요청 개수보다 부족할 경우 부족분만 최대 1회 자동 보충 호출
+      if (sentenceList.length < chunk.size) {
+        const deficit = chunk.size - sentenceList.length;
+        const extraHint = buildForbiddenOpeningHint([...collectedPerItem[i], ...sentenceList]);
+        try {
+          const refillRes = await callGeminiStructured(
+            {
+              ...config,
+              onStreamDelta: (preview) =>
+                onProgress(`평가요소 ${i + 1} 부족분 ${deficit}건 보충 중...`, doneCount, grandTotal, preview),
+            },
+            `평가 조건:\n${targetCriteria}\n부족한 ${deficit}개의 평가 문장을 추가로 작성하세요. list 길이는 정확히 ${deficit}입니다.${extraHint}`,
+            systemPrompt,
+          );
+          if (Array.isArray(refillRes.list)) {
+            sentenceList = [...sentenceList, ...refillRes.list.filter(Boolean)].slice(0, chunk.size);
+          }
+        } catch {
+          // 보충 실패 시 확보된 문장 유지
+        }
+      } else if (sentenceList.length > chunk.size) {
+        sentenceList = sentenceList.slice(0, chunk.size);
+      }
+
       collectedPerItem[i].push(...sentenceList);
-      doneCount += chunk.size;
+      doneCount += sentenceList.length;
       onProgress(`평가요소 ${i + 1} 생성 중...`, Math.min(doneCount, grandTotal), grandTotal);
       onPartialResults?.(buildCombined(), {
         itemIndex: cIdx + 1 < chunks.length ? i : i + 1,

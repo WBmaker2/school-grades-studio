@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Keyboard, Layers } from 'lucide-react';
+import { Check, Copy, Keyboard, Layers, PictureInPicture2 } from 'lucide-react';
+import { useDocumentPip } from '../../hooks/useDocumentPip';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { getNeisByteLength } from '../../utils/neis';
+import { PipQuickCopyPortal } from './PipQuickCopyPortal';
 
 export interface QuickCopyItem {
   key: string;
@@ -30,6 +33,8 @@ export function QuickCopyList({
   const [keyboardActive, setKeyboardActive] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const setCopiedIds = useWorkspaceStore((s) => s.setCopiedIds);
+  const pip = useDocumentPip();
 
   const clampedIndex = Math.min(activeIndex, Math.max(0, items.length - 1));
   const copiedCount = items.filter((item) => copiedIds[item.copyKey]).length;
@@ -37,7 +42,7 @@ export function QuickCopyList({
 
   useEffect(() => {
     if (!keyboardActive) return;
-    rowRefs.current[clampedIndex]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    rowRefs.current[clampedIndex]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }, [clampedIndex, keyboardActive]);
 
   const findNextUncopiedIndex = (fromIndex: number): number => {
@@ -76,6 +81,7 @@ export function QuickCopyList({
   return (
     <div
       ref={containerRef}
+      role="listbox"
       tabIndex={0}
       onFocus={() => setKeyboardActive(true)}
       onBlur={() => setKeyboardActive(false)}
@@ -105,15 +111,46 @@ export function QuickCopyList({
             <span>↑↓ 이동 · Enter 복사 후 다음</span>
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onCopyAll}
-          className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1 cursor-pointer"
-        >
-          <Layers size={12} />
-          <span>전체 일괄 복사</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => (pip.isOpen ? pip.closePip() : void pip.openPip())}
+            title={
+              pip.isDocumentPipSupported
+                ? '나이스 전체 화면 위에 항상 떠 있는 미니 복사 창 열기 (Document PiP)'
+                : '별도 미니 팝업 창으로 열기'
+            }
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer border transition-colors ${
+              pip.isOpen
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
+            }`}
+          >
+            <PictureInPicture2 size={12} />
+            <span>{pip.isOpen ? '미니 창 닫기' : '미니 창 띄우기'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onCopyAll}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1 cursor-pointer"
+          >
+            <Layers size={12} />
+            <span>전체 일괄 복사</span>
+          </button>
+        </div>
       </div>
+
+      <PipQuickCopyPortal
+        mountNode={pip.mountNode}
+        pipWindow={pip.pipWindow}
+        isFallbackPopup={pip.isFallbackPopup}
+        items={items}
+        byteLimit={byteLimit}
+        copiedIds={copiedIds}
+        accentTone={accentTone}
+        onMarkCopied={(copyKey) => setCopiedIds((prev) => ({ ...prev, [copyKey]: true }))}
+        onClose={pip.closePip}
+      />
 
       {items.map((item, idx) => {
         const isCopied = Boolean(copiedIds[item.copyKey]);

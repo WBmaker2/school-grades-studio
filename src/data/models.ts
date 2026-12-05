@@ -25,6 +25,10 @@ export const AI_CHUNK_SIZE = 12;
 
 export const WORKSPACE_STORAGE_KEY = 'vibehong_studio_workspace_v2';
 export const PROJECTS_STORAGE_KEY = 'vibehong_studio_projects_v3';
+export const PROJECTS_IDB_KEY = 'vibehong_studio_projects_v4';
+export const CUSTOM_RULES_IDB_KEY = 'vibehong_custom_neis_rules_v1';
+export const CUSTOM_STANDARDS_IDB_KEY = 'vibehong_custom_standards_v1';
 export const FAVORITE_STANDARDS_KEY = 'vibehong_favorite_standards_v1';
 export const API_KEY_STORAGE_KEY = 'vibehong_gemini_api_key';
+export const API_KEY_MODE_STORAGE_KEY = 'vibehong_api_key_mode';
 export const THEME_STORAGE_KEY = 'color-scheme';

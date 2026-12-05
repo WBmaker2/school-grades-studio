@@ -4,21 +4,108 @@ import { normalizeCell } from './text';
 
 export type TableMatrix = string[][];
 
+function parseCsvText(csvText: string): TableMatrix {
+  const rows: TableMatrix = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  const text = csvText.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field.trim());
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field.trim());
+  if (row.some(Boolean)) rows.push(row);
+  return rows;
+}
+
+function stringifyExcelCellValue(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return String(val).trim();
+  }
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    if (Array.isArray(obj.richText)) {
+      return obj.richText
+        .map((r) => String((r as { text?: unknown }).text ?? ''))
+        .join('')
+        .trim();
+    }
+    if ('result' in obj && obj.result !== undefined && obj.result !== null) {
+      return String(obj.result).trim();
+    }
+    if ('text' in obj && typeof obj.text === 'string') {
+      return obj.text.trim();
+    }
+  }
+  return String(val).trim();
+}
+
 /**
- * 업로드된 평가표 파일(.xlsx, .xls, .csv, .docx, .hwpx)에서 표 배열 추출
+ * 업로드된 평가표 파일(.xlsx, .csv, .docx, .hwpx)에서 표 배열 추출
  */
 export async function extractTablesFromFile(file: File): Promise<TableMatrix[]> {
   const name = file.name.toLowerCase();
 
-  if (name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.csv')) {
-    const XLSX = await import('xlsx');
-    const buffer = await file.arrayBuffer();
-    const wb = XLSX.read(buffer, { type: 'array' });
-    return wb.SheetNames.map((sheetName) => {
-      const sheet = wb.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
-      return rows.map((row) => row.map((cell) => String(cell ?? '').trim()));
-    }).filter((t) => t.length > 0);
+  if (name.endsWith('.xls')) {
+    throw new Error(
+      '구형 엑셀(.xls) 형식은 지원하지 않습니다. Excel에서 .xlsx 형식으로 다시 저장한 뒤 업로드해주세요.',
+    );
+  }
+
+  if (name.endsWith('.csv')) {
+    const text = await file.text();
+    const matrix = parseCsvText(text);
+    return matrix.length > 0 ? [matrix] : [];
+  }
+
+  if (name.endsWith('.xlsx')) {
+    const excelMod = await import('exceljs');
+    const WorkbookCtor =
+      excelMod.Workbook ?? (excelMod.default as { Workbook?: typeof excelMod.Workbook })?.Workbook;
+    if (!WorkbookCtor) {
+      throw new Error('엑셀 분석 모듈을 불러오지 못했습니다.');
+    }
+    const wb = new WorkbookCtor();
+    await wb.xlsx.load(await file.arrayBuffer());
+    const tables: TableMatrix[] = [];
+    wb.eachSheet((ws) => {
+      const matrix: TableMatrix = [];
+      ws.eachRow({ includeEmpty: false }, (row) => {
+        const values = Array.isArray(row.values) ? row.values.slice(1) : [];
+        const cells = values.map(stringifyExcelCellValue);
+        if (cells.some(Boolean)) matrix.push(cells);
+      });
+      if (matrix.length > 0) tables.push(matrix);
+    });
+    return tables;
   }
 
   if (name.endsWith('.docx') || name.endsWith('.hwpx')) {
@@ -56,8 +143,24 @@ export async function extractTablesFromFile(file: File): Promise<TableMatrix[]> 
   throw new Error('지원하지 않는 파일 형식입니다. (.xlsx, .csv, .docx, .hwpx만 지원)');
 }
 
+const PII_HEADER_LABELS = new Map<string, string>([
+  ['성명', '학생 이름 열'],
+  ['이름', '학생 이름 열'],
+  ['학생명', '학생 이름 열'],
+  ['학생이름', '학생 이름 열'],
+  ['연락처', '연락처 열'],
+  ['전화번호', '연락처 열'],
+  ['휴대폰', '연락처 열'],
+  ['주민번호', '주민등록번호 열'],
+  ['주민등록번호', '주민등록번호 열'],
+  ['생년월일', '생년월일 열'],
+  ['주소', '주소 열'],
+  ['학부모', '학부모 정보 열'],
+  ['보호자', '학부모 정보 열'],
+]);
+
 /**
- * 개인정보(성명/이름 열, 학교명, 학년반, 주민번호/전화번호) 포함 여부 검사
+ * 개인정보(성명/이름 열, 학교명, 주민번호/전화번호) 포함 여부 검사
  */
 export function detectPersonalInfo(tables: TableMatrix[]): string[] {
   const found = new Set<string>();
@@ -70,15 +173,59 @@ export function detectPersonalInfo(tables: TableMatrix[]): string[] {
   for (const table of tables) {
     for (let r = 0; r < Math.min(5, table.length); r++) {
       for (const cell of table[r]) {
-        const norm = normalizeCell(cell);
-        if (norm === '성명' || norm === '이름' || norm === '학생명') {
-          found.add('학생 이름 열');
-        }
+        const label = PII_HEADER_LABELS.get(normalizeCell(cell));
+        if (label) found.add(label);
       }
     }
   }
 
   return [...found];
+}
+
+/**
+ * 브라우저 로컬 메모리에서 개인정보 열(성명/연락처 등) 및 민감 패턴을 즉시 제거
+ */
+export function sanitizePersonalInfoFromTables(tables: TableMatrix[]): {
+  sanitizedTables: TableMatrix[];
+  strippedItems: string[];
+} {
+  const strippedSet = new Set<string>();
+
+  const sanitizedTables = tables.map((table) => {
+    const piiCols = new Set<number>();
+    for (let r = 0; r < Math.min(5, table.length); r++) {
+      table[r].forEach((cell, cIdx) => {
+        const label = PII_HEADER_LABELS.get(normalizeCell(cell));
+        if (label) {
+          piiCols.add(cIdx);
+          strippedSet.add(label);
+        }
+      });
+    }
+
+    return table.map((row) =>
+      row
+        .filter((_, cIdx) => !piiCols.has(cIdx))
+        .map((cell) => {
+          let cleaned = cell;
+          if (/\b\d{6}-?[1-4]\d{6}\b/.test(cleaned)) {
+            strippedSet.add('주민등록번호');
+            cleaned = cleaned.replace(/\b\d{6}-?[1-4]\d{6}\b/g, '');
+          }
+          if (/01[016789]-?\d{3,4}-?\d{4}/.test(cleaned)) {
+            strippedSet.add('연락처');
+            cleaned = cleaned.replace(/01[016789]-?\d{3,4}-?\d{4}/g, '');
+          }
+          if (/[가-힣]{2,10}초등학교/.test(cleaned)) {
+            strippedSet.add('학교명');
+            cleaned = cleaned.replace(/[가-힣]{2,10}초등학교/g, '');
+          }
+          return cleaned.trim();
+        }),
+    );
+  });
+
+  return { sanitizedTables, strippedItems: [...strippedSet] };
 }
 
 function matchLevelId(rawCell: string, levelDef: LevelDef): string | null {
@@ -139,7 +286,6 @@ function buildColumnStats(
     positions[id] = posList[id].join(', ');
   });
 
-  // 등급 행 직전까지의 헤더 행 중 가장 가까운 비어있지 않은 라벨 사용
   let headerLabel = '';
   for (let r = Math.max(0, firstRatingRow - 1); r >= 0; r--) {
     const candidate = (table[r]?.[colIdx] || '').trim();
@@ -179,7 +325,6 @@ export function analyzeEvalTables(
       if (stats) ratingCols.push(stats);
     }
 
-    // 평가요소/평가내용 셀 탐색
     for (let r = 0; r < Math.min(6, table.length); r++) {
       for (let c = 0; c < table[r].length - 1; c++) {
         const key = normalizeCell(table[r][c]);
@@ -221,7 +366,9 @@ export function findMissingStudentNumbers(tables: TableMatrix[], levelDef: Level
   for (const table of tables) {
     const noCol = findStudentNoCol(table);
     for (const row of table) {
-      const hasRating = row.some((cell, idx) => idx !== noCol && matchLevelId(cell, levelDef) !== null);
+      const hasRating = row.some(
+        (cell, idx) => idx !== noCol && matchLevelId(cell, levelDef) !== null,
+      );
       if (!hasRating) continue;
       const num = parseInt(String(row[noCol] || '').replace(/[^0-9]/g, ''), 10);
       if (!Number.isNaN(num) && num >= 1 && num <= 60) present.add(num);
