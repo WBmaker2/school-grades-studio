@@ -21,9 +21,20 @@ const STRUCTURED_SCHEMA = {
   },
 };
 
+/**
+ * 모델별 최저 지연 thinking_level 반환
+ * - gemini-4-hydrogen / gemini-4-neon은 기본값이 high이므로 low로 낮춰 응답 속도를 대폭 단축
+ * - gemini-3.5-flash-lite는 minimal 지원 (Gemini 4 및 3.8 Flash는 minimal 미지원 -> low 사용)
+ */
+function getFastThinkingLevel(model: string): 'minimal' | 'low' {
+  if (model.includes('flash-lite')) return 'minimal';
+  return 'low';
+}
+
 export function isQuotaOrRateLimitError(err: unknown): boolean {
-  const status = (err as { status?: number; statusCode?: number } | null)?.status
-    ?? (err as { statusCode?: number } | null)?.statusCode;
+  const status =
+    (err as { status?: number; statusCode?: number } | null)?.status ??
+    (err as { statusCode?: number } | null)?.statusCode;
   if (status === 429) return true;
   const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
   return (
@@ -37,8 +48,9 @@ export function isQuotaOrRateLimitError(err: unknown): boolean {
 }
 
 function isAuthError(err: unknown): boolean {
-  const status = (err as { status?: number; statusCode?: number } | null)?.status
-    ?? (err as { statusCode?: number } | null)?.statusCode;
+  const status =
+    (err as { status?: number; statusCode?: number } | null)?.status ??
+    (err as { statusCode?: number } | null)?.statusCode;
   if (status === 401 || status === 403) return true;
   const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
   return (
@@ -49,8 +61,17 @@ function isAuthError(err: unknown): boolean {
   );
 }
 
+function isTimeoutError(err: unknown): boolean {
+  const name = (err as { name?: string } | null)?.name || '';
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return name === 'TimeoutError' || name === 'RequestTimeoutError' || msg.includes('timed out') || msg.includes('timeout');
+}
+
 function formatApiError(err: unknown): Error {
   const msg = err instanceof Error ? err.message : String(err || '알 수 없는 오류');
+  if (isTimeoutError(err)) {
+    return new Error('응답 시간이 초과되었습니다. 잠시 후 다시 시도하거나 더 빠른 모델을 선택해주세요.');
+  }
   if (isQuotaOrRateLimitError(err)) {
     return new Error(
       `API 사용량 한도 초과(429)입니다. 잠시 후 다시 시도하거나 대체 모델(${FALLBACK_MODEL_ID})을 선택해주세요.`,
@@ -99,11 +120,16 @@ async function withRetry<T>(
   fn: () => Promise<T>,
   options: { retries?: number; delayMs?: number; bailOnQuota?: boolean } = {},
 ): Promise<T> {
-  const { retries = 2, delayMs = 900, bailOnQuota = false } = options;
+  const { retries = 1, delayMs = 800, bailOnQuota = false } = options;
   try {
     return await fn();
   } catch (err) {
-    if (retries <= 0 || isAuthError(err) || (bailOnQuota && isQuotaOrRateLimitError(err))) {
+    if (
+      retries <= 0 ||
+      isAuthError(err) ||
+      isTimeoutError(err) ||
+      (bailOnQuota && isQuotaOrRateLimitError(err))
+    ) {
       throw err;
     }
     await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -120,17 +146,27 @@ async function executeStructuredInteraction(
 ): Promise<GeminiStructuredResponse> {
   const interaction = await withRetry(
     () =>
-      ai.interactions.create({
-        model,
-        input: userQuery,
-        system_instruction: finalSystemPrompt,
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: STRUCTURED_SCHEMA,
+      ai.interactions.create(
+        {
+          model,
+          input: userQuery,
+          system_instruction: finalSystemPrompt,
+          store: false,
+          generation_config: {
+            thinking_level: getFastThinkingLevel(model),
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: STRUCTURED_SCHEMA,
+          },
         },
-      }),
+        {
+          // SDK 내부 장기 재시도(4회/30초) 대신 빠른 폴백과 명시적 타임아웃 적용
+          retries: { strategy: 'none' },
+          timeout_ms: 45000,
+        },
+      ),
     { bailOnQuota },
   );
 
@@ -164,7 +200,7 @@ export async function callGeminiStructured(
       canFallback,
     );
   } catch (err) {
-    // gemini-4-hydrogen 한도 초과(429/RESOURCE_EXHAUSTED) 시 gemini-3.8-flash로 자동 대체
+    // gemini-4-hydrogen 한도 초과(429/RESOURCE_EXHAUSTED) 시 gemini-3.8-flash로 즉시 자동 대체
     if (canFallback && isQuotaOrRateLimitError(err)) {
       config.onFallback?.(PRIMARY_FREE_MODEL_ID, FALLBACK_MODEL_ID);
       try {
@@ -183,6 +219,24 @@ export async function callGeminiStructured(
   }
 }
 
+async function pingModel(ai: GoogleGenAI, model: string): Promise<void> {
+  await ai.interactions.create(
+    {
+      model,
+      input: 'Reply with OK only.',
+      store: false,
+      generation_config: {
+        thinking_level: getFastThinkingLevel(model),
+        max_output_tokens: 128,
+      },
+    },
+    {
+      retries: { strategy: 'none' },
+      timeout_ms: 15000,
+    },
+  );
+}
+
 export async function testGeminiConnection(
   config: GeminiRequestConfig,
 ): Promise<{ ok: boolean; elapsedMs: number; message: string; usedFallback?: boolean }> {
@@ -192,30 +246,19 @@ export async function testGeminiConnection(
   }
 
   const started = performance.now();
-  const ai = new GoogleGenAI({ apiKey: trimmedKey });
-
   try {
-    await ai.interactions.create({
-      model: config.model,
-      input: '연결 테스트입니다. OK만 답하세요.',
-      store: false,
-      generation_config: { max_output_tokens: 16 },
-    });
-    const elapsedMs = Math.round(performance.now() - started);
-    return {
-      ok: true,
-      elapsedMs,
-      message: `연결 성공! (${config.model} · ${elapsedMs}ms)`,
-    };
-  } catch (err) {
-    if (config.model === PRIMARY_FREE_MODEL_ID && isQuotaOrRateLimitError(err)) {
-      try {
-        await ai.interactions.create({
-          model: FALLBACK_MODEL_ID,
-          input: '연결 테스트입니다. OK만 답하세요.',
-          store: false,
-          generation_config: { max_output_tokens: 16 },
-        });
+    const ai = new GoogleGenAI({ apiKey: trimmedKey });
+    try {
+      await pingModel(ai, config.model);
+      const elapsedMs = Math.round(performance.now() - started);
+      return {
+        ok: true,
+        elapsedMs,
+        message: `연결 성공! (${config.model} · ${elapsedMs}ms)`,
+      };
+    } catch (err) {
+      if (config.model === PRIMARY_FREE_MODEL_ID && isQuotaOrRateLimitError(err)) {
+        await pingModel(ai, FALLBACK_MODEL_ID);
         const elapsedMs = Math.round(performance.now() - started);
         return {
           ok: true,
@@ -223,16 +266,10 @@ export async function testGeminiConnection(
           usedFallback: true,
           message: `${PRIMARY_FREE_MODEL_ID} 한도 초과 감지 → 대체 모델(${FALLBACK_MODEL_ID}) 연결 정상! (${elapsedMs}ms)`,
         };
-      } catch (fallbackErr) {
-        const formatted = formatApiError(fallbackErr);
-        return {
-          ok: false,
-          elapsedMs: Math.round(performance.now() - started),
-          message: `연결 실패: ${formatted.message}`,
-        };
       }
+      throw err;
     }
-
+  } catch (err) {
     const formatted = formatApiError(err);
     return {
       ok: false,

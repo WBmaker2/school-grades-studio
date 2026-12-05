@@ -36,8 +36,15 @@ export function ApiKeyModal({
 
   const handleTest = async () => {
     setTestStatus({ state: 'testing', message: `${selectedModel} 모델 연결 확인 중...` });
-    const res = await testGeminiConnection({ apiKey: draft || apiKey, model: selectedModel });
-    setTestStatus({ state: res.ok ? 'success' : 'error', message: res.message });
+    try {
+      const res = await testGeminiConnection({ apiKey: draft || apiKey, model: selectedModel });
+      setTestStatus({ state: res.ok ? 'success' : 'error', message: res.message });
+    } catch (err) {
+      setTestStatus({
+        state: 'error',
+        message: `연결 실패: ${err instanceof Error ? err.message : '알 수 없는 오류'}`,
+      });
+    }
   };
 
   const handleSave = () => {
