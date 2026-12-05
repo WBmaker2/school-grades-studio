@@ -182,11 +182,11 @@ export function QuickCopyList({
               {item.studentNo}번
             </span>
             <div className="flex-1 min-w-0">
-              <p className="text-xs text-slate-800 dark:text-slate-100 line-clamp-2 leading-relaxed">
+              <p className="neis-prose line-clamp-2">
                 {item.text}
               </p>
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[10px] font-semibold tabular-nums ${
                   isOver ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-400'
                 }`}
               >

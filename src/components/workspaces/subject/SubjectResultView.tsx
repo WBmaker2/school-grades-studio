@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { SubjectResultItem } from '../../../types/domain';
-import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../../types/neis';
 import { levelTone } from '../../../utils/evalLevels';
 import { checkNeisWarnings, getNeisByteLength } from '../../../utils/neis';
 import { BatchAuditBar } from '../../common/BatchAuditBar';
@@ -48,7 +48,7 @@ interface SubjectResultViewProps {
     text: string,
     mode: AuditFixMode,
     apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+    extra?: { byteLimit?: number; warnings?: NeisWarning[]; coachIssues?: CoachIssue[] },
   ) => void;
   onUpdateSubjectText: (id: string | number, fixed: string) => void;
   onUpdateTempText: (idx: number, fixed: string) => void;
@@ -213,7 +213,7 @@ export function SubjectResultView({
                     const copyKey = `subj_${r.id}`;
                     const isCopied = Boolean(copiedIds[copyKey]);
                     return (
-                      <div key={r.id} className="surface-subtle p-3 rounded-xl border">
+                      <div key={r.id} className="surface-subtle group p-3 rounded-xl border">
                         {r.isBlank ? (
                           <p className="text-xs font-semibold text-slate-400">전학생 · 빈칸</p>
                         ) : r.isEditing ? (
@@ -252,7 +252,7 @@ export function SubjectResultView({
                                   </span>
                                 )}
                               </div>
-                              <div className="flex gap-1 flex-shrink-0">
+                              <div className="flex gap-1 flex-shrink-0 sm:opacity-65 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
                                 <button
                                   type="button"
                                   onClick={() => onCopy(r.text, copyKey)}
@@ -296,7 +296,18 @@ export function SubjectResultView({
                                 </button>
                               </div>
                             </div>
-                            <HighlightedNeisText text={r.text} />
+                            <HighlightedNeisText
+                              text={r.text}
+                              onQuickSanitize={() =>
+                                onAuditFix(
+                                  `subj_${r.id}`,
+                                  r.text,
+                                  'sanitize',
+                                  (fixed) => onUpdateSubjectText(r.id, fixed),
+                                  { warnings: checkNeisWarnings(r.text, customRules) },
+                                )
+                              }
+                            />
                             <NeisMetaBar
                               text={r.text}
                               byteLimit={1500}
@@ -319,6 +330,15 @@ export function SubjectResultView({
                               onRewriteDup={() =>
                                 onAuditFix(`subj_${r.id}`, r.text, 'dedup', (fixed) =>
                                   onUpdateSubjectText(r.id, fixed),
+                                )
+                              }
+                              onCoachUpgrade={(issues) =>
+                                onAuditFix(
+                                  `subj_${r.id}`,
+                                  r.text,
+                                  'coach',
+                                  (fixed) => onUpdateSubjectText(r.id, fixed),
+                                  { coachIssues: issues },
                                 )
                               }
                             />

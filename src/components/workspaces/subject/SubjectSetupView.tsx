@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
-import { ArrowRight, Loader2, PlusCircle, Sparkles } from 'lucide-react';
+import { PlusCircle } from 'lucide-react';
+import { estimateBatchCalls } from '../../../hooks/useSessionStats';
 import type { EvalItem, GradeLevel, LevelDef, LevelMode, SubjectData } from '../../../types/domain';
-import { evalItemHasContent, MAX_EVAL_ITEMS } from '../../../utils/evalLevels';
+import { evalItemHasContent, MAX_EVAL_ITEMS, sumLevelCounts } from '../../../utils/evalLevels';
+import { StickyActionBar } from '../../common/StickyActionBar';
 import { TransferNumbersInput } from '../../common/TransferNumbersInput';
 import { EvalItemCard } from './EvalItemCard';
 
@@ -168,18 +170,17 @@ export function SubjectSetupView({
 
       <TransferNumbersInput value={transferNumbers} onChange={onTransferNumbersChange} />
 
-      <div className="flex justify-end pt-1">
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={isGenerating || !subjectData.items.some(evalItemHasContent)}
-          className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-7 py-3.5 rounded-2xl font-bold shadow-lg shadow-indigo-500/25 flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer text-sm"
-        >
-          {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>교과평가 평어 생성하기</span>
-          {!isGenerating && <ArrowRight size={17} />}
-        </button>
-      </div>
+      <StickyActionBar
+        tone="indigo"
+        summaryText={`평가요소 ${subjectData.items.filter(evalItemHasContent).length}/${subjectData.items.length}개 · 총 ${subjectData.items.reduce((s, it) => s + sumLevelCounts(it.counts, levelDef), 0)}명`}
+        estimatedCalls={subjectData.items
+          .filter(evalItemHasContent)
+          .reduce((calls, it) => calls + estimateBatchCalls(sumLevelCounts(it.counts, levelDef)), 0)}
+        buttonLabel="교과평가 평어 생성하기"
+        disabled={!subjectData.items.some(evalItemHasContent)}
+        isLoading={isGenerating}
+        onAction={onGenerate}
+      />
     </div>
   );
 }

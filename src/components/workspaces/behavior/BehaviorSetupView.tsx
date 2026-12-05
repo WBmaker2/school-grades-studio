@@ -1,5 +1,5 @@
-import { Loader2, Sparkles } from 'lucide-react';
 import type { BehaviorData } from '../../../types/domain';
+import { StickyActionBar } from '../../common/StickyActionBar';
 import { BehaviorTagSelector } from './BehaviorTagSelector';
 
 interface BehaviorSetupViewProps {
@@ -91,17 +91,14 @@ export function BehaviorSetupView({
         />
       </div>
 
-      <div className="flex justify-end pt-1">
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={isGenerating}
-          className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-emerald-500/25 flex items-center gap-2 disabled:opacity-50 cursor-pointer text-sm"
-        >
-          {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>행동발달 평어 만들기</span>
-        </button>
-      </div>
+      <StickyActionBar
+        tone="emerald"
+        summaryText={`선택 키워드 ${Object.keys(behaviorData.selectedTags).length}개 · ${behaviorData.count}문장 생성`}
+        estimatedCalls={1}
+        buttonLabel="행동발달 평어 만들기"
+        isLoading={isGenerating}
+        onAction={onGenerate}
+      />
     </div>
   );
 }

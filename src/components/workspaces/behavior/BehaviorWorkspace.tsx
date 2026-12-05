@@ -1,12 +1,8 @@
-import type {
-  BehaviorBatchResultItem,
-  BehaviorBatchRow,
-  BehaviorData,
-  BehaviorResultItem,
-  BehaviorSummaryLevels,
-  WritingStyleConfig,
-} from '../../../types/domain';
-import type { AuditFixMode, NeisWarning } from '../../../types/neis';
+import { useBehaviorActions } from '../../../hooks/useBehaviorActions';
+import type { useToolsActions } from '../../../hooks/useToolsActions';
+import type { GeminiRequestConfig } from '../../../services/geminiClient';
+import { useUiStore } from '../../../stores/useUiStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
 import { BehaviorBatchView } from './BehaviorBatchView';
@@ -14,58 +10,38 @@ import { BehaviorResultView } from './BehaviorResultView';
 import { BehaviorSetupView } from './BehaviorSetupView';
 
 interface BehaviorWorkspaceProps {
-  step: 'setup' | 'result' | 'batch';
-  onStepChange: (step: 'setup' | 'result' | 'batch') => void;
-  writingStyle: WritingStyleConfig;
-  onChangeWritingStyle: (next: WritingStyleConfig) => void;
-  behaviorData: BehaviorData;
-  behaviorResults: BehaviorResultItem[];
-  combinedBehaviorResult: string;
-  behaviorBatchRows: BehaviorBatchRow[];
-  behaviorBatchResults: BehaviorBatchResultItem[];
-  summaryLevels: BehaviorSummaryLevels;
-  copiedIds: Record<string, boolean>;
-  busyAuditId: string | null;
-  isGenerating: boolean;
-  isRegeneratingSummary: boolean;
-  onChangeData: (next: BehaviorData) => void;
-  onToggleTag: (tag: string) => void;
-  onResetTags: () => void;
-  onGenerate: () => void;
-  onAddMore: (count: number) => void;
-  onExportExcel: () => void;
-  onExportHwp: () => void;
-  onChangeSentence: (id: string | number, text: string) => void;
-  onCombine: () => void;
-  onRefreshSentence: (id: string | number, text: string) => void;
-  onCopy: (text: string, trackId?: string) => void;
-  onDeleteSentence: (id: string | number) => void;
-  onChangeCombined: (text: string) => void;
-  onChangeSummaryLevels: (next: BehaviorSummaryLevels) => void;
-  onRegenerateSummary: () => void;
-  onChangeBatchRows: (next: BehaviorBatchRow[]) => void;
-  onGenerateBatch: (resume: boolean) => void;
-  onUpdateBatchResultText: (id: string, text: string) => void;
-  onExportBatchExcel: () => void;
-  onExportBatchHwp: () => void;
-  onAuditFix: (
-    auditKey: string,
-    text: string,
-    mode: AuditFixMode,
-    apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
-  ) => void;
-  onApplySentenceAudit: (id: string | number, fixed: string) => void;
+  config: GeminiRequestConfig;
+  toolsAct: ReturnType<typeof useToolsActions>;
 }
 
-export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
-  const { step, onStepChange, behaviorResults, behaviorBatchResults } = props;
+export function BehaviorWorkspace({ config, toolsAct }: BehaviorWorkspaceProps) {
+  const step = useUiStore((s) => s.subStep.behavior);
+  const setSubStep = useUiStore((s) => s.setSubStep);
+  const setToast = useUiStore((s) => s.setToast);
+  const askConfirm = useUiStore((s) => s.askConfirm);
+
+  const writingStyle = useWorkspaceStore((s) => s.writingStyle);
+  const behaviorData = useWorkspaceStore((s) => s.behaviorData);
+  const behaviorResults = useWorkspaceStore((s) => s.behaviorResults);
+  const combinedBehaviorResult = useWorkspaceStore((s) => s.combinedBehaviorResult);
+  const behaviorBatchRows = useWorkspaceStore((s) => s.behaviorBatchRows);
+  const behaviorBatchResults = useWorkspaceStore((s) => s.behaviorBatchResults);
+  const copiedIds = useWorkspaceStore((s) => s.copiedIds);
+
+  const setWritingStyle = useWorkspaceStore((s) => s.setWritingStyle);
+  const setBehaviorData = useWorkspaceStore((s) => s.setBehaviorData);
+  const setBehaviorResults = useWorkspaceStore((s) => s.setBehaviorResults);
+  const setCombinedBehaviorResult = useWorkspaceStore((s) => s.setCombinedBehaviorResult);
+  const setBehaviorBatchRows = useWorkspaceStore((s) => s.setBehaviorBatchRows);
+  const setBehaviorBatchResults = useWorkspaceStore((s) => s.setBehaviorBatchResults);
+
+  const behaviorAct = useBehaviorActions({ config });
 
   return (
     <div className="space-y-6 animate-fadeIn">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-700/80">
-        <div>
-          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+        <div className="workspace-accent-behavior">
+          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
             Behavior & Comprehensive Opinion
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -79,7 +55,7 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
         <SubStepSwitch
           tone="emerald"
           current={step}
-          onChange={onStepChange}
+          onChange={(s) => setSubStep((p) => ({ ...p, behavior: s }))}
           steps={[
             { id: 'setup', label: '1. 단일 입력' },
             { id: 'result', label: '2. 종합의견', badge: behaviorResults.length },
@@ -88,59 +64,94 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
         />
       </div>
 
-      {step !== 'result' && (
-        <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
-      )}
+      {step !== 'result' && <StylePresetBar style={writingStyle} onChange={setWritingStyle} />}
 
       {step === 'setup' ? (
         <BehaviorSetupView
-          behaviorData={props.behaviorData}
-          isGenerating={props.isGenerating}
-          onChange={props.onChangeData}
-          onToggleTag={props.onToggleTag}
-          onResetTags={props.onResetTags}
-          onGenerate={props.onGenerate}
+          behaviorData={behaviorData}
+          isGenerating={behaviorAct.isGenerating}
+          onChange={setBehaviorData}
+          onToggleTag={behaviorAct.toggleTag}
+          onResetTags={() => {
+            setBehaviorData((prev) => ({ ...prev, selectedTags: {} }));
+            setToast({ type: 'success', message: '특성 키워드 선택이 초기화되었습니다.' });
+          }}
+          onGenerate={behaviorAct.generateBehavior}
         />
       ) : step === 'batch' ? (
         <BehaviorBatchView
-          rows={props.behaviorBatchRows}
-          results={props.behaviorBatchResults}
-          copiedIds={props.copiedIds}
-          busyAuditId={props.busyAuditId}
-          isGenerating={props.isGenerating}
-          onChangeRows={props.onChangeBatchRows}
-          onGenerateBatch={props.onGenerateBatch}
-          onUpdateResultText={props.onUpdateBatchResultText}
-          onCopy={props.onCopy}
-          onExportExcel={props.onExportBatchExcel}
-          onExportHwp={props.onExportBatchHwp}
-          onAuditFix={props.onAuditFix}
+          rows={behaviorBatchRows}
+          results={behaviorBatchResults}
+          copiedIds={copiedIds}
+          busyAuditId={toolsAct.busyAuditId}
+          isGenerating={behaviorAct.isGenerating}
+          onChangeRows={setBehaviorBatchRows}
+          onGenerateBatch={behaviorAct.generateBatch}
+          onUpdateResultText={(id, text) =>
+            setBehaviorBatchResults((prev) => prev.map((x) => (x.id === id ? { ...x, text } : x)))
+          }
+          onCopy={toolsAct.handleCopy}
+          onExportExcel={() =>
+            toolsAct.handleExportExcel('vibehong_행동발달_학급일괄', behaviorBatchResults, 1500)
+          }
+          onExportHwp={() =>
+            toolsAct.handleExportHwp('vibehong_행동발달_학급일괄', behaviorBatchResults, 1500)
+          }
+          onAuditFix={toolsAct.handleAuditFix}
         />
       ) : (
         <BehaviorResultView
-          results={props.behaviorResults}
-          combinedResult={props.combinedBehaviorResult}
-          summaryLevels={props.summaryLevels}
-          copiedIds={props.copiedIds}
-          busyAuditId={props.busyAuditId}
-          isGenerating={props.isGenerating}
-          isRegeneratingSummary={props.isRegeneratingSummary}
-          onAddMore={props.onAddMore}
-          onExportExcel={props.onExportExcel}
-          onExportHwp={props.onExportHwp}
-          onChangeSentence={props.onChangeSentence}
-          onCombine={props.onCombine}
-          onRefreshSentence={props.onRefreshSentence}
-          onCopy={props.onCopy}
-          onDeleteSentence={props.onDeleteSentence}
-          onChangeCombined={props.onChangeCombined}
-          onChangeSummaryLevels={props.onChangeSummaryLevels}
-          onRegenerateSummary={props.onRegenerateSummary}
-          onBackToSetup={() => onStepChange('setup')}
-          onAuditFix={props.onAuditFix}
-          onApplySentenceAudit={props.onApplySentenceAudit}
+          results={behaviorResults}
+          combinedResult={combinedBehaviorResult}
+          summaryLevels={behaviorAct.summaryLevels}
+          copiedIds={copiedIds}
+          busyAuditId={toolsAct.busyAuditId}
+          isGenerating={behaviorAct.isGenerating}
+          isRegeneratingSummary={behaviorAct.isRegeneratingSummary}
+          onAddMore={behaviorAct.addMoreBehavior}
+          onExportExcel={() => toolsAct.handleExportExcel('vibehong_행동발달', behaviorResults, 1500)}
+          onExportHwp={() =>
+            toolsAct.handleExportHwp(
+              'vibehong_행동발달_종합의견',
+              combinedBehaviorResult || behaviorResults.map((r) => r.text).join(' '),
+              1500,
+            )
+          }
+          onChangeSentence={(id, text) =>
+            setBehaviorResults((prev) => prev.map((s) => (s.id === id ? { ...s, text } : s)))
+          }
+          onCombine={() => {
+            setCombinedBehaviorResult(behaviorResults.map((s) => s.text).join(' '));
+            setToast({ type: 'success', message: '개별 문장이 한 문단으로 합쳐졌습니다.' });
+          }}
+          onRefreshSentence={behaviorAct.refreshBehavior}
+          onCopy={toolsAct.handleCopy}
+          onDeleteSentence={(id) =>
+            askConfirm('이 행동발달 문장을 삭제할까요?', () => {
+              setBehaviorResults((prev) => {
+                const next = prev.filter((s) => s.id !== id);
+                setCombinedBehaviorResult(next.map((s) => s.text).join(' '));
+                return next;
+              });
+              setToast({ type: 'success', message: '문장이 삭제되었습니다.' });
+            })
+          }
+          onChangeCombined={setCombinedBehaviorResult}
+          onChangeSummaryLevels={behaviorAct.setSummaryLevels}
+          onRegenerateSummary={behaviorAct.regenerateSummary}
+          onBackToSetup={() => setSubStep((p) => ({ ...p, behavior: 'setup' }))}
+          onAuditFix={toolsAct.handleAuditFix}
+          onApplySentenceAudit={(id, fixed) =>
+            setBehaviorResults((prev) => {
+              const next = prev.map((x) => (x.id === id ? { ...x, text: fixed } : x));
+              setCombinedBehaviorResult(next.map((s) => s.text).join(' '));
+              return next;
+            })
+          }
         />
       )}
     </div>
   );
 }
+
+export default BehaviorWorkspace;

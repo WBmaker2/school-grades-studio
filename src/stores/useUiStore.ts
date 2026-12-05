@@ -25,6 +25,8 @@ interface UiStoreState {
   showOfficerModal: boolean;
   showCustomRulesModal: boolean;
   showPresetShareModal: boolean;
+  showCommandPalette: boolean;
+  externalSyncPending: boolean;
   incomingPresetCode: string | null;
   toast: ToastMessage | null;
   progress: GenerationProgress;
@@ -40,6 +42,8 @@ interface UiStoreState {
   setShowOfficerModal: (open: boolean) => void;
   setShowCustomRulesModal: (open: boolean) => void;
   setShowPresetShareModal: (open: boolean, incomingCode?: string | null) => void;
+  setShowCommandPalette: (open: boolean) => void;
+  setExternalSyncPending: (pending: boolean) => void;
   setToast: (msg: ToastMessage | null) => void;
   setProgress: (p: GenerationProgress) => void;
   askConfirm: (message: string, onConfirm: () => void) => void;
@@ -67,6 +71,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   showOfficerModal: false,
   showCustomRulesModal: false,
   showPresetShareModal: false,
+  showCommandPalette: false,
+  externalSyncPending: false,
   incomingPresetCode: null,
   toast: null,
   progress: { active: false, label: '', current: 0, total: 0 },
@@ -89,6 +95,8 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
       showPresetShareModal,
       incomingPresetCode: incomingCode !== undefined ? incomingCode : null,
     }),
+  setShowCommandPalette: (showCommandPalette) => set({ showCommandPalette }),
+  setExternalSyncPending: (externalSyncPending) => set({ externalSyncPending }),
   setToast: (toast) => set({ toast }),
   setProgress: (progress) => set({ progress }),
   askConfirm: (message, onConfirm) => set({ confirmModal: { isOpen: true, message, onConfirm } }),

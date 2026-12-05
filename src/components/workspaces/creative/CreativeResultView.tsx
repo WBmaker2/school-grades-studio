@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { CreativeResultItem } from '../../../types/domain';
-import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../../types/neis';
 import { checkNeisWarnings, getNeisByteLength } from '../../../utils/neis';
 import { BatchAuditBar } from '../../common/BatchAuditBar';
 import { FinalStoragePane } from '../../common/FinalStoragePane';
@@ -48,7 +48,7 @@ interface CreativeResultViewProps {
     text: string,
     mode: AuditFixMode,
     apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+    extra?: { byteLimit?: number; warnings?: NeisWarning[]; coachIssues?: CoachIssue[] },
   ) => void;
   onUpdateCreativeText: (id: string | number, fixed: string) => void;
   onUpdateTempText: (idx: number, fixed: string) => void;
@@ -192,7 +192,7 @@ export function CreativeResultView({
                 const copyKey = `cre_${r.id}`;
                 const isCopied = Boolean(copiedIds[copyKey]);
                 return (
-                  <div key={r.id} className="surface-card p-3.5 rounded-xl border shadow-xs">
+                  <div key={r.id} className="surface-card group p-3.5 rounded-xl border shadow-xs">
                     {r.isBlank ? (
                       <p className="text-xs font-semibold text-slate-400">전학생 · 빈칸</p>
                     ) : r.isEditing ? (
@@ -220,7 +220,7 @@ export function CreativeResultView({
                           <span className="text-[11px] bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-200 px-2.5 py-0.5 rounded-full font-bold">
                             {r.studentNo ?? idx + 1}번
                           </span>
-                          <div className="flex gap-1">
+                          <div className="flex gap-1 sm:opacity-65 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
                             <button
                               type="button"
                               onClick={() => onCopy(r.text, copyKey)}
@@ -264,7 +264,18 @@ export function CreativeResultView({
                             </button>
                           </div>
                         </div>
-                        <HighlightedNeisText text={r.text} />
+                        <HighlightedNeisText
+                          text={r.text}
+                          onQuickSanitize={() =>
+                            onAuditFix(
+                              `cre_${r.id}`,
+                              r.text,
+                              'sanitize',
+                              (fixed) => onUpdateCreativeText(r.id, fixed),
+                              { warnings: checkNeisWarnings(r.text) },
+                            )
+                          }
+                        />
                         <NeisMetaBar
                           text={r.text}
                           byteLimit={byteLimit}
@@ -291,6 +302,15 @@ export function CreativeResultView({
                           onRewriteDup={() =>
                             onAuditFix(`cre_${r.id}`, r.text, 'dedup', (fixed) =>
                               onUpdateCreativeText(r.id, fixed),
+                            )
+                          }
+                          onCoachUpgrade={(issues) =>
+                            onAuditFix(
+                              `cre_${r.id}`,
+                              r.text,
+                              'coach',
+                              (fixed) => onUpdateCreativeText(r.id, fixed),
+                              { coachIssues: issues },
                             )
                           }
                         />

@@ -1,6 +1,8 @@
-import { Loader2, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { AUTONOMOUS_ACTIVITY_EVENTS } from '../../../data/behaviorTags';
+import { estimateBatchCalls } from '../../../hooks/useSessionStats';
 import type { CreativeCategory, CreativeData } from '../../../types/domain';
+import { StickyActionBar } from '../../common/StickyActionBar';
 import { TransferNumbersInput } from '../../common/TransferNumbersInput';
 
 interface CreativeSetupViewProps {
@@ -232,19 +234,15 @@ export function CreativeSetupView({
 
       <TransferNumbersInput value={transferNumbers} onChange={onTransferNumbersChange} tone="rose" />
 
-      <div className="flex justify-end pt-1">
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={disableGenerate}
-          className="bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-rose-500/25 flex items-center gap-2 disabled:opacity-45 cursor-pointer text-sm"
-        >
-          {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Sparkles size={18} />}
-          <span>
-            {creativeData.studentCount}명 분량 (각 {creativeData.sentencesPerStudent}문장) 작성하기
-          </span>
-        </button>
-      </div>
+      <StickyActionBar
+        tone="rose"
+        summaryText={`${creativeData.category} · ${creativeData.studentCount}명 × ${creativeData.sentencesPerStudent}문장`}
+        estimatedCalls={estimateBatchCalls(creativeData.studentCount)}
+        buttonLabel={`${creativeData.studentCount}명 분량 작성하기`}
+        disabled={disableGenerate}
+        isLoading={isGenerating}
+        onAction={onGenerate}
+      />
     </div>
   );
 }

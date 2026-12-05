@@ -33,7 +33,22 @@ export interface DuplicateInfo {
   sameOpening: boolean;
 }
 
-export type AuditFixMode = 'shorten' | 'sanitize' | 'dedup';
+export type AuditFixMode = 'shorten' | 'sanitize' | 'dedup' | 'coach';
+
+export interface CoachIssue {
+  id: string;
+  category: '상투어 과다' | '구체적 근거 부족' | '문장 호흡 점검' | '표현 다양성';
+  severity: 'info' | 'suggest';
+  message: string;
+  matched?: string[];
+}
+
+export interface QualityCoachReport {
+  score: number;
+  grade: '우수' | '양호' | '보완 추천';
+  issues: CoachIssue[];
+  strengths: string[];
+}
 
 export interface GenerationProgress {
   active: boolean;
@@ -47,6 +62,9 @@ export interface SessionStats {
   totalCalls: number;
   byModel: Record<string, number>;
   fallbackCount: number;
+  dailyDate: string;
+  dailyCalls: number;
+  dailyLimit: number;
 }
 
 export interface ToastMessage {

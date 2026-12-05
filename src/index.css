@@ -2,41 +2,41 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   Semantic Design Tokens (CSS Variables + color-scheme + light-dark())
-   Zero !important overrides — clean cascade for Light & Dark Mode
+   Editorial Studio Design Tokens (Warm Paper Light / Low-Chroma Slate Dark)
+   Zero !important overrides — calm, high-legibility writing environment
    ========================================================================== */
 :root {
   color-scheme: light dark;
 
-  --bg-canvas-light: #f3f6fa;
-  --bg-canvas-dark: #090e1a;
-  --bg-surface-light: rgba(255, 255, 255, 0.94);
-  --bg-surface-dark: rgba(15, 23, 42, 0.94);
+  --bg-canvas-light: #f7f6f2;
+  --bg-canvas-dark: #0d1117;
+  --bg-surface-light: #ffffff;
+  --bg-surface-dark: #131922;
   --bg-card-light: #ffffff;
-  --bg-card-dark: #151f32;
-  --bg-subtle-light: #f8fafc;
-  --bg-subtle-dark: #0f172a;
-  --bg-muted-light: #eef2f6;
-  --bg-muted-dark: #1d283d;
+  --bg-card-dark: #161d27;
+  --bg-subtle-light: #f1efea;
+  --bg-subtle-dark: #11161f;
+  --bg-muted-light: #e8e5de;
+  --bg-muted-dark: #1c2432;
   --bg-input-light: #ffffff;
-  --bg-input-dark: #0b1222;
+  --bg-input-dark: #0d121a;
 
-  --text-main-light: #0f172a;
-  --text-main-dark: #f1f5f9;
-  --text-body-light: #334155;
-  --text-body-dark: #cbd5e1;
-  --text-muted-light: #64748b;
-  --text-muted-dark: #94a3b8;
+  --text-main-light: #18181b;
+  --text-main-dark: #f0f6fc;
+  --text-body-light: #292524;
+  --text-body-dark: #d0d7de;
+  --text-muted-light: #6b7280;
+  --text-muted-dark: #8b949e;
 
-  --border-main-light: #e2e8f0;
-  --border-main-dark: #243045;
-  --border-strong-light: #cbd5e1;
-  --border-strong-dark: #35455f;
+  --border-main-light: #e5e2da;
+  --border-main-dark: #262e3b;
+  --border-strong-light: #d2cec3;
+  --border-strong-dark: #374151;
 
-  --header-bg-light: rgba(255, 255, 255, 0.88);
-  --header-bg-dark: rgba(11, 17, 32, 0.9);
-  --shadow-card-light: 0 20px 45px -24px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
-  --shadow-card-dark: 0 24px 50px -24px rgba(0, 0, 0, 0.72);
+  --header-bg-light: rgba(247, 246, 242, 0.92);
+  --header-bg-dark: rgba(13, 17, 23, 0.92);
+  --shadow-card-light: 0 1px 3px rgba(24, 24, 27, 0.05), 0 10px 28px -18px rgba(24, 24, 27, 0.12);
+  --shadow-card-dark: 0 16px 36px -22px rgba(0, 0, 0, 0.72);
 
   /* Default (Light) tokens */
   --bg-canvas: var(--bg-canvas-light);
@@ -52,7 +52,7 @@
   --border-strong: var(--border-strong-light);
   --header-bg: var(--header-bg-light);
   --shadow-card: var(--shadow-card-light);
-  --accent-brand: #4f46e5;
+  --accent-brand: #4338ca;
 }
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -78,6 +78,7 @@
     --border-strong: var(--border-strong-dark);
     --header-bg: var(--header-bg-dark);
     --shadow-card: var(--shadow-card-dark);
+    --accent-brand: #818cf8;
   }
 }
 
@@ -96,6 +97,7 @@ html.dark {
   --border-strong: var(--border-strong-dark);
   --header-bg: var(--header-bg-dark);
   --shadow-card: var(--shadow-card-dark);
+  --accent-brand: #818cf8;
 }
 
 @supports (color: light-dark(white, black)) {
@@ -112,7 +114,7 @@ html.dark {
     --border-main: light-dark(var(--border-main-light), var(--border-main-dark));
     --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
     --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
-    --accent-brand: light-dark(#4f46e5, #818cf8);
+    --accent-brand: light-dark(#4338ca, #818cf8);
   }
 }
 
@@ -126,18 +128,29 @@ body {
   font-family: 'Pretendard Variable', Pretendard, 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(at 12% 8%, rgba(99, 102, 241, 0.11) 0px, transparent 42%),
-    radial-gradient(at 88% 12%, rgba(14, 165, 233, 0.1) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(139, 92, 246, 0.06) 0px, transparent 45%);
-  background-attachment: fixed;
+  background-image: linear-gradient(180deg, rgba(67, 56, 202, 0.03) 0%, transparent 240px);
   color: var(--text-body);
 }
 
 html.dark body {
-  background-image:
-    radial-gradient(at 15% 8%, rgba(99, 102, 241, 0.18) 0px, transparent 42%),
-    radial-gradient(at 85% 12%, rgba(14, 165, 233, 0.14) 0px, transparent 40%);
+  background-image: linear-gradient(180deg, rgba(129, 140, 248, 0.06) 0%, transparent 260px);
+}
+
+/* Editorial sentence typography & font-scale toggle */
+.neis-prose {
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  word-break: keep-all;
+  color: var(--text-main);
+}
+
+html[data-font-scale="large"] .neis-prose {
+  font-size: 1.0625rem;
+  line-height: 1.85;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Surface helpers */
@@ -150,7 +163,6 @@ html.dark body {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-main);
   box-shadow: var(--shadow-card);
-  backdrop-filter: blur(14px);
 }
 
 .surface-card {
@@ -174,8 +186,8 @@ html.dark body {
   background-color: var(--bg-card);
   color: var(--text-body);
   border: 1px solid var(--border-main);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 
 .nav-utility-btn:hover {
@@ -183,13 +195,41 @@ html.dark body {
   color: var(--text-main);
 }
 
-/* Focus ring */
+/* Workspace left-edge editorial accent */
+.workspace-accent-subject {
+  border-left: 3px solid #4f46e5;
+  padding-left: 0.75rem;
+}
+
+.workspace-accent-behavior {
+  border-left: 3px solid #059669;
+  padding-left: 0.75rem;
+}
+
+.workspace-accent-creative {
+  border-left: 3px solid #e11d48;
+  padding-left: 0.75rem;
+}
+
+.workspace-accent-tools {
+  border-left: 3px solid #7c3aed;
+  padding-left: 0.75rem;
+}
+
+/* Consistent focus rings for keyboard navigation */
 input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
 textarea:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+  border-color: var(--accent-brand);
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.16);
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-brand);
+  outline-offset: 2px;
 }
 
 /* Native <dialog> scroll containment & backdrop */
@@ -205,17 +245,17 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(2, 6, 23, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(9, 13, 20, 0.56);
+  backdrop-filter: blur(3px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
-/* Animations & scrollbar helpers */
+/* Animations & reduced motion */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -224,7 +264,17 @@ dialog::backdrop {
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeIn {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .no-scrollbar {
@@ -236,38 +286,37 @@ dialog::backdrop {
   display: none;
 }
 
-/* Split-screen container query support */
 .studio-workspace-container {
   container-type: inline-size;
 }
 
-/* Inline NEIS forbidden/warning highlights */
+/* Inline NEIS forbidden/warning interactive highlights */
 .neis-mark-error {
-  background-color: rgba(244, 63, 94, 0.16);
+  background-color: rgba(225, 29, 72, 0.13);
   color: inherit;
   border-radius: 4px;
-  padding: 0 2px;
+  padding: 0 3px;
   text-decoration: underline wavy #e11d48;
   text-underline-offset: 3px;
-  cursor: help;
+  cursor: pointer;
 }
 
 .neis-mark-warn {
-  background-color: rgba(245, 158, 11, 0.18);
+  background-color: rgba(217, 119, 6, 0.15);
   color: inherit;
   border-radius: 4px;
-  padding: 0 2px;
+  padding: 0 3px;
   text-decoration: underline wavy #d97706;
   text-underline-offset: 3px;
-  cursor: help;
+  cursor: pointer;
 }
 
 html.dark .neis-mark-error {
-  background-color: rgba(244, 63, 94, 0.28);
+  background-color: rgba(244, 63, 94, 0.25);
   text-decoration-color: #fb7185;
 }
 
 html.dark .neis-mark-warn {
-  background-color: rgba(245, 158, 11, 0.26);
+  background-color: rgba(245, 158, 11, 0.24);
   text-decoration-color: #fbbf24;
 }

@@ -4,20 +4,17 @@ import { ToastBanner } from './components/common/ToastBanner';
 import { GradeSelectionScreen } from './components/layout/GradeSelectionScreen';
 import { StudioHeader } from './components/layout/StudioHeader';
 import { StudioMainContent } from './components/layout/StudioMainContent';
+import { CommandPalette } from './components/modals/CommandPalette';
 import { StudioModals } from './components/modals/StudioModals';
 import { buildDemoWorkspaceSnapshot } from './data/demoSamples';
-import { useBehaviorActions } from './hooks/useBehaviorActions';
-import { useCreativeActions } from './hooks/useCreativeActions';
 import { useSessionStats } from './hooks/useSessionStats';
-import { useSubjectActions } from './hooks/useSubjectActions';
 import { useTheme } from './hooks/useTheme';
 import { useToolsActions } from './hooks/useToolsActions';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { useUiStore } from './stores/useUiStore';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import type { GradeLevel } from './types/domain';
-import { analyzeDuplicates } from './utils/neis';
-import { parseTransferNumbers } from './utils/text';
+import { subscribeTabSync } from './utils/tabSync';
 
 export function App() {
   const { darkMode, toggleDarkMode } = useTheme();
@@ -25,12 +22,6 @@ export function App() {
 
   const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
   const selectedModel = useWorkspaceStore((s) => s.selectedModel);
-  const transferNumbers = useWorkspaceStore((s) => s.transferNumbers);
-  const subjectResults = useWorkspaceStore((s) => s.subjectResults);
-  const tempSubjectResults = useWorkspaceStore((s) => s.tempSubjectResults);
-  const creativeResults = useWorkspaceStore((s) => s.creativeResults);
-  const tempCreativeResults = useWorkspaceStore((s) => s.tempCreativeResults);
-  const similarSentenceResults = useWorkspaceStore((s) => s.similarSentenceResults);
   const storageError = useWorkspaceStore((s) => s.storageError);
   const hydrateFromDb = useWorkspaceStore((s) => s.hydrateFromDb);
   const clearStorageError = useWorkspaceStore((s) => s.clearStorageError);
@@ -38,6 +29,7 @@ export function App() {
   const createProjectSlot = useWorkspaceStore((s) => s.createProjectSlot);
 
   const apiKey = useSettingsStore((s) => s.apiKey);
+  const fontScale = useSettingsStore((s) => s.fontScale);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
 
   const toast = useUiStore((s) => s.toast);
@@ -47,9 +39,15 @@ export function App() {
   const setSubStep = useUiStore((s) => s.setSubStep);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const setExternalSyncPending = useUiStore((s) => s.setExternalSyncPending);
   const abortActive = useUiStore((s) => s.abortActive);
 
-  // IndexedDB 하이드레이션 및 공유 프리셋 URL 해시(#preset=...) 자동 감지
+  // 글자 크기 스케일 DOM 속성 동기화
+  useEffect(() => {
+    document.documentElement.dataset.fontScale = fontScale;
+  }, [fontScale]);
+
+  // IndexedDB 하이드레이션, URL 프리셋 해시 감지, 멀티탭 BroadcastChannel 동기화
   useEffect(() => {
     void hydrateFromDb();
     void hydrateSettings();
@@ -62,8 +60,28 @@ export function App() {
     };
     checkPresetHash();
     window.addEventListener('hashchange', checkPresetHash);
-    return () => window.removeEventListener('hashchange', checkPresetHash);
-  }, [hydrateFromDb, hydrateSettings, setShowPresetShareModal]);
+
+    const unsubscribeSync = subscribeTabSync((msg) => {
+      if (msg.type === 'settings-updated') {
+        void hydrateSettings();
+        return;
+      }
+      const isBusy = useUiStore.getState().progress.active;
+      const activeTag = document.activeElement?.tagName;
+      const isEditingNow = activeTag === 'TEXTAREA' || activeTag === 'INPUT';
+      if (isBusy || isEditingNow) {
+        setExternalSyncPending(true);
+      } else {
+        void hydrateFromDb();
+        setToast({ type: 'info', message: '다른 탭에서 저장된 최신 작업을 자동 동기화했습니다.' });
+      }
+    });
+
+    return () => {
+      window.removeEventListener('hashchange', checkPresetHash);
+      unsubscribeSync();
+    };
+  }, [hydrateFromDb, hydrateSettings, setShowPresetShareModal, setExternalSyncPending, setToast]);
 
   // 브라우저 저장 공간 오류 시 즉시 토스트 경고
   useEffect(() => {
@@ -81,41 +99,7 @@ export function App() {
     [apiKey, selectedModel, recordUsage],
   );
 
-  const transferList = useMemo(() => parseTransferNumbers(transferNumbers), [transferNumbers]);
-
-  const subjectAct = useSubjectActions({ config, transferList });
-  const behaviorAct = useBehaviorActions({ config });
-  const creativeAct = useCreativeActions({ config, transferList });
   const toolsAct = useToolsActions({ config });
-
-  const duplicates = useMemo(
-    () => ({
-      subject: analyzeDuplicates(
-        subjectResults,
-        (item, idx) => `${(item.position ?? idx) + 1}번`,
-      ),
-      tempSubject: analyzeDuplicates(
-        tempSubjectResults,
-        (item, idx) => `${item.studentNo ?? idx + 1}번`,
-      ),
-      creative: analyzeDuplicates(
-        creativeResults,
-        (item, idx) => `${item.studentNo ?? idx + 1}번`,
-      ),
-      tempCreative: analyzeDuplicates(
-        tempCreativeResults,
-        (item, idx) => `${item.studentNo ?? idx + 1}번`,
-      ),
-      similar: analyzeDuplicates(similarSentenceResults, (_, idx) => `${idx + 1}번`),
-    }),
-    [
-      subjectResults,
-      tempSubjectResults,
-      creativeResults,
-      tempCreativeResults,
-      similarSentenceResults,
-    ],
-  );
 
   const handleSelectGrade = (grade: GradeLevel) => {
     setGradeLevel(grade);
@@ -129,7 +113,7 @@ export function App() {
     setToast({
       type: 'info',
       message:
-        '샘플 체험 슬롯을 열었습니다. 금지어 하이라이트·중복 감지·나이스 미니 복사 창을 바로 체험해보세요!',
+        '샘플 체험 슬롯을 열었습니다. 금지어 팝오버·품질 코칭·나이스 미니 복사 창을 바로 체험해보세요!',
     });
   };
 
@@ -150,25 +134,12 @@ export function App() {
       ) : (
         <>
           <StudioHeader darkMode={darkMode} onToggleDarkMode={toggleDarkMode} />
-          <StudioMainContent
-            subjectAct={subjectAct}
-            behaviorAct={behaviorAct}
-            creativeAct={creativeAct}
-            toolsAct={toolsAct}
-            sessionStats={sessionStats}
-            duplicates={duplicates}
-          />
+          <StudioMainContent config={config} toolsAct={toolsAct} sessionStats={sessionStats} />
         </>
       )}
 
-      <StudioModals
-        config={config}
-        levelDef={subjectAct.levelDef}
-        uploadPreview={subjectAct.uploadPreview}
-        onCopy={toolsAct.handleCopy}
-        onChangeUploadPreview={subjectAct.setUploadPreview}
-        onApplyUploadPreview={subjectAct.applyUploadPreview}
-      />
+      <CommandPalette darkMode={darkMode} onToggleDarkMode={toggleDarkMode} />
+      <StudioModals config={config} onCopy={toolsAct.handleCopy} />
     </div>
   );
 }

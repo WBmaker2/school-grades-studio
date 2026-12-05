@@ -8,7 +8,7 @@ import {
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useUiStore } from '../stores/useUiStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
-import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../types/neis';
+import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../types/neis';
 import { runWithConcurrency } from '../utils/aiHelpers';
 import { downloadAsExcel, downloadTextAsHWP, type ExportableRow } from '../utils/exportFiles';
 import { checkNeisWarnings, getNeisByteLength } from '../utils/neis';
@@ -82,7 +82,12 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
       text: string,
       mode: AuditFixMode,
       apply: (fixed: string) => void,
-      extra?: { byteLimit?: number; warnings?: NeisWarning[]; historyKey?: string },
+      extra?: {
+        byteLimit?: number;
+        warnings?: NeisWarning[];
+        coachIssues?: CoachIssue[];
+        historyKey?: string;
+      },
     ) => {
       if (!gradeLevel) return;
       setBusyAuditId(auditKey);
@@ -94,11 +99,13 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           mode,
           byteLimit: extra?.byteLimit,
           warnings: extra?.warnings,
+          coachIssues: extra?.coachIssues,
         });
         const labelMap: Record<AuditFixMode, string> = {
           shorten: '바이트 축약',
           sanitize: '유의어 순화',
           dedup: '중복 해소',
+          coach: '품질 코칭 구체화',
         };
         pushSentenceHistory(extra?.historyKey || auditKey, text, labelMap[mode]);
         apply(fixed);
@@ -106,6 +113,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           shorten: '나이스 바이트 기준에 맞춰 문장을 축약했습니다.',
           sanitize: '기재 유의 표현을 안전한 생기부 문체로 순화했습니다.',
           dedup: '다른 학생과 겹치지 않도록 표현을 재작성했습니다.',
+          coach: '구체적 행동·과정 중심으로 문장을 한 단계 업그레이드했습니다.',
         };
         setToast({ type: 'success', message: msgMap[mode] });
       } catch (err) {

@@ -1,18 +1,22 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Command,
   Compass,
   Database,
-  GraduationCap,
   Heart,
   KeyRound,
   Layers,
   Lock,
   Moon,
+  MoreHorizontal,
+  RefreshCw,
   Share2,
+  ShieldAlert,
   Sun,
+  Type,
 } from 'lucide-react';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -38,28 +42,28 @@ const WORKSPACE_TABS: Array<{
     label: '교과평가',
     shortLabel: '교과',
     icon: BookOpen,
-    activeClass: 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/25',
+    activeClass: 'bg-indigo-700 text-white dark:bg-indigo-600 shadow-xs',
   },
   {
     id: 'behavior',
     label: '행동발달',
     shortLabel: '행발',
     icon: Heart,
-    activeClass: 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/25',
+    activeClass: 'bg-emerald-700 text-white dark:bg-emerald-600 shadow-xs',
   },
   {
     id: 'creative',
     label: '창의체험',
     shortLabel: '창체',
     icon: Compass,
-    activeClass: 'bg-rose-600 text-white shadow-sm shadow-rose-500/25',
+    activeClass: 'bg-rose-600 text-white shadow-xs',
   },
   {
     id: 'tools',
     label: '문장 도우미',
     shortLabel: '도우미',
     icon: Layers,
-    activeClass: 'bg-violet-600 text-white shadow-sm shadow-violet-500/25',
+    activeClass: 'bg-violet-700 text-white dark:bg-violet-600 shadow-xs',
   },
 ];
 
@@ -73,6 +77,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   const renameProjectSlot = useWorkspaceStore((s) => s.renameProjectSlot);
   const duplicateProjectSlot = useWorkspaceStore((s) => s.duplicateProjectSlot);
   const deleteProjectSlot = useWorkspaceStore((s) => s.deleteProjectSlot);
+  const hydrateFromDb = useWorkspaceStore((s) => s.hydrateFromDb);
 
   const subjectCount = useWorkspaceStore(
     (s) => s.tempSubjectResults.length || s.subjectResults.length,
@@ -89,16 +94,37 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
 
   const apiKey = useSettingsStore((s) => s.apiKey);
   const apiKeyMode = useSettingsStore((s) => s.apiKeyMode);
+  const fontScale = useSettingsStore((s) => s.fontScale);
+  const customRulesCount = useSettingsStore((s) => s.customRules.length);
+  const toggleFontScale = useSettingsStore((s) => s.toggleFontScale);
 
   const workspace = useUiStore((s) => s.workspace);
   const headerFolded = useUiStore((s) => s.headerFolded);
+  const externalSyncPending = useUiStore((s) => s.externalSyncPending);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
   const setHeaderFolded = useUiStore((s) => s.setHeaderFolded);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
+  const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const setShowCommandPalette = useUiStore((s) => s.setShowCommandPalette);
+  const setExternalSyncPending = useUiStore((s) => s.setExternalSyncPending);
   const setToast = useUiStore((s) => s.setToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
+
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [toolsMenuOpen]);
 
   const projectSlots: ProjectSlotMeta[] = useMemo(
     () => store.slots.map(({ id, name, updatedAt }) => ({ id, name, updatedAt })),
@@ -116,15 +142,16 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   const hasApiKey = Boolean(apiKey);
 
   return (
-    <header className="studio-header border-b sticky top-0 z-50 backdrop-blur-xl transition-colors duration-200">
+    <header className="studio-header border-b sticky top-0 z-50 backdrop-blur-md transition-colors duration-200">
       <div
         className={`max-w-7xl mx-auto px-3 sm:px-5 flex flex-col gap-2 ${
-          headerFolded ? 'py-2' : 'pt-3 pb-2.5'
+          headerFolded ? 'py-2' : 'pt-2.5 pb-2.5'
         }`}
       >
         {!headerFolded && (
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
+            {/* 좌측: 통합 브레드크럼 (로고 / 학년 / 슬롯) */}
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setGradeLevel(null)}
@@ -132,19 +159,15 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                 title="학년 선택 화면으로 이동"
               >
                 <VibehongLogo size="sm" />
-                <span className="hidden lg:inline text-slate-300 dark:text-slate-600">|</span>
-                <span className="hidden lg:inline font-bold text-slate-800 dark:text-slate-100 text-sm tracking-tight whitespace-nowrap">
-                  생기부 스튜디오
-                </span>
               </button>
+              <span className="text-slate-300 dark:text-slate-700 select-none">/</span>
               <button
                 type="button"
                 onClick={() => setGradeLevel(null)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-800 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/70 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0"
+                className="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 tabular-nums"
                 title="클릭하여 학년군 변경"
               >
-                <GraduationCap size={13} />
-                <span>{gradeLevel}학년</span>
+                {gradeLevel}학년
               </button>
               <ProjectSlotSwitcher
                 slots={projectSlots}
@@ -173,32 +196,104 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                 }
               />
               {lastSavedAt && (
-                <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-400 whitespace-nowrap">
+                <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 tabular-nums whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>임시저장 {lastSavedAt}</span>
+                  <span>저장 {lastSavedAt}</span>
                 </span>
               )}
             </div>
 
+            {/* 우측: 경량화된 유틸리티 (⌘K · 글자크기 · 도구메뉴 · API · 테마 · 접기) */}
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <button
                 type="button"
-                onClick={() => setShowPresetShareModal(true)}
+                onClick={() => setShowCommandPalette(true)}
                 className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                title="동학년 협업 프리셋 공유 · 불러오기"
+                title="빠른 명령 검색 (Cmd/Ctrl + K)"
               >
-                <Share2 size={13} />
-                <span className="hidden md:inline">공유</span>
+                <Command size={13} />
+                <span className="hidden lg:inline">빠른 실행</span>
+                <kbd className="hidden sm:inline text-[10px] font-mono text-slate-400">⌘K</kbd>
               </button>
+
               <button
                 type="button"
-                onClick={() => setShowWorkspaceModal(true)}
-                className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                title="작업 데이터 백업 · 복원 · 금지어 사전"
+                onClick={() => {
+                  toggleFontScale();
+                  setToast({
+                    type: 'info',
+                    message: `검수 본문 글자 크기를 '${fontScale === 'large' ? '보통' : '크게'}'로 변경했습니다.`,
+                  });
+                }}
+                aria-pressed={fontScale === 'large'}
+                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
+                  fontScale === 'large'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-700'
+                    : 'nav-utility-btn'
+                }`}
+                title="검수 본문 글자 크기 전환 (보통 ↔ 크게)"
               >
-                <Database size={13} />
-                <span className="hidden sm:inline">데이터</span>
+                <Type size={13} />
+                <span className="hidden md:inline">{fontScale === 'large' ? '크게' : '보통'}</span>
               </button>
+
+              <div ref={toolsMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setToolsMenuOpen((v) => !v)}
+                  aria-expanded={toolsMenuOpen}
+                  className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  title="동학년 공유 · 백업/복원 · 커스텀 금지어 사전"
+                >
+                  <MoreHorizontal size={14} />
+                  <span className="hidden sm:inline">도구</span>
+                </button>
+                {toolsMenuOpen && (
+                  <div className="surface-card absolute right-0 mt-2 w-56 rounded-2xl border shadow-xl p-1.5 space-y-0.5 z-[90] animate-fadeIn text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setShowPresetShareModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Share2 size={14} className="text-indigo-500" />
+                      <span>동학년 프리셋 공유</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setShowWorkspaceModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Database size={14} className="text-emerald-600" />
+                      <span>데이터 백업 · 복원</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setShowCustomRulesModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ShieldAlert size={14} className="text-amber-500" />
+                        <span>커스텀 금지어 사전</span>
+                      </span>
+                      {customRulesCount > 0 && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-200 tabular-nums">
+                          {customRulesCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowApiKeyModal(true)}
@@ -211,19 +306,20 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
               >
                 {hasApiKey && apiKeyMode === 'session' ? <Lock size={13} /> : <KeyRound size={13} />}
                 <span>
-                  {hasApiKey ? (apiKeyMode === 'session' ? '세션 연결됨' : 'API 연결됨') : 'API 설정'}
+                  {hasApiKey ? (apiKeyMode === 'session' ? '세션 키' : 'API 연결') : 'API 설정'}
                 </span>
               </button>
+
               <button
                 type="button"
                 onClick={onToggleDarkMode}
                 aria-pressed={darkMode}
-                className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="nav-utility-btn inline-flex items-center px-2 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
                 title={darkMode ? '라이트 모드로 전환' : '다크 모드로 전환'}
               >
-                {darkMode ? <Sun size={13} /> : <Moon size={13} />}
-                <span className="hidden md:inline">{darkMode ? '라이트' : '다크'}</span>
+                {darkMode ? <Sun size={14} /> : <Moon size={14} />}
               </button>
+
               <button
                 type="button"
                 onClick={() => setHeaderFolded(true)}
@@ -259,7 +355,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                   className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all whitespace-nowrap cursor-pointer ${
                     isActive
                       ? tab.activeClass
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/80'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
                   }`}
                 >
                   <Icon size={14} className="flex-shrink-0" />
@@ -267,7 +363,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                   <span className="hidden sm:inline">{tab.label}</span>
                   {count > 0 && (
                     <span
-                      className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                      className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full tabular-nums ${
                         isActive
                           ? 'bg-white/25 text-white'
                           : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-200'
@@ -293,6 +389,35 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
             </button>
           )}
         </div>
+
+        {externalSyncPending && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-100 animate-fadeIn">
+            <span className="font-semibold">
+              다른 브라우저 탭에서 최신 작업이 저장되었습니다.
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  await hydrateFromDb();
+                  setExternalSyncPending(false);
+                  setToast({ type: 'success', message: '다른 탭의 최신 작업 내용을 반영했습니다.' });
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw size={12} />
+                <span>최신 내용 불러오기</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExternalSyncPending(false)}
+                className="px-2 py-1 rounded-lg text-amber-700 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer"
+              >
+                무시
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </header>
   );

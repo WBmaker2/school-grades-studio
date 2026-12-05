@@ -31,6 +31,8 @@ export function BatchAuditBar({
   onBatchFix,
 }: BatchAuditBarProps) {
   const customRules = useSettingsStore((s) => s.customRules);
+  const coachEnabled = useSettingsStore((s) => s.coachEnabled);
+  const toggleCoachEnabled = useSettingsStore((s) => s.toggleCoachEnabled);
   const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
 
   const stats = useMemo(() => {
@@ -89,6 +91,21 @@ export function BatchAuditBar({
       </div>
 
       <div className="flex items-center gap-1.5 flex-wrap">
+        <button
+          type="button"
+          onClick={toggleCoachEnabled}
+          aria-pressed={coachEnabled}
+          className={`px-2.5 py-1.5 rounded-xl font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
+            coachEnabled
+              ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-800'
+              : 'nav-utility-btn'
+          }`}
+          title="로컬 AI 생기부 품질 코칭 점수 표시 켜기/끄기"
+        >
+          <Sparkles size={12} />
+          <span>품질 코칭 {coachEnabled ? 'ON' : 'OFF'}</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setShowCustomRulesModal(true)}

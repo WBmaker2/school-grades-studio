@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { AlertTriangle, Loader2, RefreshCw, Scissors, Sparkles } from 'lucide-react';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import type { DuplicateInfo, NeisWarning } from '../../types/neis';
+import type { CoachIssue, DuplicateInfo, NeisWarning } from '../../types/neis';
 import { checkNeisWarnings, getNeisByteLength } from '../../utils/neis';
+import { QualityCoachBadge } from './QualityCoachBadge';
 
 interface NeisMetaBarProps {
   text: string;
@@ -12,6 +13,7 @@ interface NeisMetaBarProps {
   onShorten?: () => void;
   onSanitize?: (warnings: NeisWarning[]) => void;
   onRewriteDup?: () => void;
+  onCoachUpgrade?: (issues: CoachIssue[]) => void;
 }
 
 export function NeisMetaBar({
@@ -22,6 +24,7 @@ export function NeisMetaBar({
   onShorten,
   onSanitize,
   onRewriteDup,
+  onCoachUpgrade,
 }: NeisMetaBarProps) {
   const customRules = useSettingsStore((s) => s.customRules);
   const str = String(text || '');
@@ -34,9 +37,9 @@ export function NeisMetaBar({
   if (!str.trim()) return null;
 
   return (
-    <div className="mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center gap-1.5 text-[11px]">
+    <div className="mt-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-start gap-1.5 text-[11px]">
       <span
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold tabular-nums ${
           isOver
             ? 'bg-rose-100 text-rose-700 border border-rose-300 dark:bg-rose-950/70 dark:text-rose-200 dark:border-rose-700'
             : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
@@ -49,6 +52,12 @@ export function NeisMetaBar({
           {byteCount}/{byteLimit}B
         </span>
       </span>
+
+      <QualityCoachBadge
+        text={str}
+        isBusy={isBusy}
+        onUpgradeWithCoach={onCoachUpgrade}
+      />
 
       {isOver && onShorten && (
         <button
@@ -85,7 +94,7 @@ export function NeisMetaBar({
           type="button"
           onClick={() => onSanitize(warnings)}
           disabled={isBusy}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
           title="기재 유의 표현을 나이스 안전 문체로 자동 순화"
         >
           {isBusy ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
@@ -96,7 +105,7 @@ export function NeisMetaBar({
       {dupInfo && (
         <>
           <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/60 dark:text-orange-200 dark:border-orange-800"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/60 dark:text-orange-200 dark:border-orange-800 tabular-nums"
             title={`${dupInfo.peer}과(와) 문장 유사도 ${dupInfo.score}%${dupInfo.sameOpening ? ' (도입부 동일)' : ''}`}
           >
             <span>
@@ -108,7 +117,7 @@ export function NeisMetaBar({
               type="button"
               onClick={onRewriteDup}
               disabled={isBusy}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold bg-indigo-700 text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
               title="다른 학생과 겹치지 않게 원클릭 재작성"
             >
               {isBusy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}

@@ -1,82 +1,70 @@
-import type {
-  EvalItem,
-  GradeLevel,
-  LevelDef,
-  LevelMode,
-  SubjectData,
-  SubjectResultItem,
-  WritingStyleConfig,
-} from '../../../types/domain';
-import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { lazy, Suspense, useMemo } from 'react';
+import { useSubjectActions } from '../../../hooks/useSubjectActions';
+import type { useToolsActions } from '../../../hooks/useToolsActions';
+import type { GeminiRequestConfig } from '../../../services/geminiClient';
+import { useUiStore } from '../../../stores/useUiStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
+import { makeEvalItem, MAX_EVAL_ITEMS } from '../../../utils/evalLevels';
+import { analyzeDuplicates } from '../../../utils/neis';
+import { parseTransferNumbers } from '../../../utils/text';
 import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
 import { SubjectResultView } from './SubjectResultView';
 import { SubjectSetupView } from './SubjectSetupView';
 
+const UploadPreviewModal = lazy(() =>
+  import('../../modals/UploadPreviewModal').then((m) => ({ default: m.UploadPreviewModal })),
+);
+
 interface SubjectWorkspaceProps {
-  step: 'setup' | 'result';
-  onStepChange: (step: 'setup' | 'result') => void;
-  gradeLevel: GradeLevel;
-  writingStyle: WritingStyleConfig;
-  onChangeWritingStyle: (next: WritingStyleConfig) => void;
-  subjectData: SubjectData;
-  subjectResults: SubjectResultItem[];
-  tempSubjectResults: SubjectResultItem[];
-  subjectDuplicates: Record<string | number, DuplicateInfo>;
-  tempSubjectDuplicates: Record<string | number, DuplicateInfo>;
-  levelMode: LevelMode;
-  levelNames: Record<string, string>;
-  levelDef: LevelDef;
-  levelDuplicated: boolean;
-  randomPick: number;
-  transferNumbers: string;
-  copiedIds: Record<string, boolean>;
-  busyAuditId: string | null;
-  isGenerating: boolean;
-  isFixingBatch: boolean;
-  canResume: boolean;
-  isParsingFile: boolean;
-  onLevelModeChange: (mode: LevelMode) => void;
-  onLevelNameChange: (id: string, value: string) => void;
-  onUpdateItem: (id: string, patch: Partial<EvalItem>) => void;
-  onAddItem: () => void;
-  onRemoveItem: (id: string) => void;
-  onUploadFile: (file: File, itemId: string) => void;
-  onRandomPickChange: (count: number) => void;
-  onTransferNumbersChange: (val: string) => void;
-  onGenerate: () => void;
-  onResumeGenerate: () => void;
-  onBatchFix: () => void;
-  onAddMore: (count: number) => void;
-  onResetCopied: () => void;
-  onMergeToTemp: () => void;
-  onClearTemp: () => void;
-  onCopy: (text: string, trackId?: string) => void;
-  onEditChange: (id: string | number, text: string) => void;
-  onToggleEdit: (id: string | number) => void;
-  onRegenerate: (id: string | number) => void;
-  onDelete: (id: string | number) => void;
-  onAuditFix: (
-    auditKey: string,
-    text: string,
-    mode: AuditFixMode,
-    apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
-  ) => void;
-  onUpdateSubjectText: (id: string | number, fixed: string) => void;
-  onUpdateTempText: (idx: number, fixed: string) => void;
-  onExportExcel: () => void;
-  onExportHwp: () => void;
+  config: GeminiRequestConfig;
+  toolsAct: ReturnType<typeof useToolsActions>;
 }
 
-export function SubjectWorkspace(props: SubjectWorkspaceProps) {
-  const { step, onStepChange, subjectResults, tempSubjectResults } = props;
+export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
+  const step = useUiStore((s) => s.subStep.subject);
+  const setSubStep = useUiStore((s) => s.setSubStep);
+  const setToast = useUiStore((s) => s.setToast);
+  const askConfirm = useUiStore((s) => s.askConfirm);
+
+  const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
+  const writingStyle = useWorkspaceStore((s) => s.writingStyle);
+  const levelMode = useWorkspaceStore((s) => s.levelMode);
+  const levelNames = useWorkspaceStore((s) => s.levelNames);
+  const transferNumbers = useWorkspaceStore((s) => s.transferNumbers);
+  const subjectData = useWorkspaceStore((s) => s.subjectData);
+  const subjectResults = useWorkspaceStore((s) => s.subjectResults);
+  const tempSubjectResults = useWorkspaceStore((s) => s.tempSubjectResults);
+  const copiedIds = useWorkspaceStore((s) => s.copiedIds);
+
+  const setWritingStyle = useWorkspaceStore((s) => s.setWritingStyle);
+  const setLevelMode = useWorkspaceStore((s) => s.setLevelMode);
+  const setLevelNames = useWorkspaceStore((s) => s.setLevelNames);
+  const setTransferNumbers = useWorkspaceStore((s) => s.setTransferNumbers);
+  const setSubjectData = useWorkspaceStore((s) => s.setSubjectData);
+  const setSubjectResults = useWorkspaceStore((s) => s.setSubjectResults);
+  const setTempSubjectResults = useWorkspaceStore((s) => s.setTempSubjectResults);
+  const setCopiedIds = useWorkspaceStore((s) => s.setCopiedIds);
+
+  const transferList = useMemo(() => parseTransferNumbers(transferNumbers), [transferNumbers]);
+  const subjectAct = useSubjectActions({ config, transferList });
+
+  const subjectDuplicates = useMemo(
+    () => analyzeDuplicates(subjectResults, (item, idx) => `${(item.position ?? idx) + 1}번`),
+    [subjectResults],
+  );
+  const tempSubjectDuplicates = useMemo(
+    () => analyzeDuplicates(tempSubjectResults, (item, idx) => `${item.studentNo ?? idx + 1}번`),
+    [tempSubjectResults],
+  );
+
+  if (!gradeLevel) return null;
 
   return (
     <div className="space-y-6 animate-fadeIn">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-700/80">
-        <div>
-          <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+        <div className="workspace-accent-subject">
+          <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">
             Subject Assessment
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -86,7 +74,7 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
         <SubStepSwitch
           tone="indigo"
           current={step}
-          onChange={onStepChange}
+          onChange={(s) => setSubStep((p) => ({ ...p, subject: s }))}
           steps={[
             { id: 'setup', label: '1. 기준 입력' },
             {
@@ -98,61 +86,118 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
         />
       </div>
 
-      {step === 'setup' && (
-        <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
-      )}
+      {step === 'setup' && <StylePresetBar style={writingStyle} onChange={setWritingStyle} />}
 
       {step === 'setup' ? (
         <SubjectSetupView
-          gradeLevel={props.gradeLevel}
-          subjectData={props.subjectData}
-          levelMode={props.levelMode}
-          levelNames={props.levelNames}
-          levelDef={props.levelDef}
-          levelDuplicated={props.levelDuplicated}
-          randomPick={props.randomPick}
-          transferNumbers={props.transferNumbers}
-          isGenerating={props.isGenerating}
-          isParsingFile={props.isParsingFile}
-          onLevelModeChange={props.onLevelModeChange}
-          onLevelNameChange={props.onLevelNameChange}
-          onUpdateItem={props.onUpdateItem}
-          onAddItem={props.onAddItem}
-          onRemoveItem={props.onRemoveItem}
-          onUploadFile={props.onUploadFile}
-          onRandomPickChange={props.onRandomPickChange}
-          onTransferNumbersChange={props.onTransferNumbersChange}
-          onGenerate={props.onGenerate}
+          gradeLevel={gradeLevel}
+          subjectData={subjectData}
+          levelMode={levelMode}
+          levelNames={levelNames}
+          levelDef={subjectAct.levelDef}
+          levelDuplicated={subjectAct.levelDuplicated}
+          randomPick={subjectAct.randomPick}
+          transferNumbers={transferNumbers}
+          isGenerating={subjectAct.isGenerating}
+          isParsingFile={subjectAct.isParsingFile}
+          onLevelModeChange={setLevelMode}
+          onLevelNameChange={(id, val) => setLevelNames((prev) => ({ ...prev, [id]: val }))}
+          onUpdateItem={(id, patch) =>
+            setSubjectData((prev) => ({
+              items: prev.items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+            }))
+          }
+          onAddItem={() =>
+            setSubjectData((prev) =>
+              prev.items.length >= MAX_EVAL_ITEMS
+                ? prev
+                : { items: [...prev.items, makeEvalItem()] },
+            )
+          }
+          onRemoveItem={(id) =>
+            setSubjectData((prev) =>
+              prev.items.length <= 1 ? prev : { items: prev.items.filter((it) => it.id !== id) },
+            )
+          }
+          onUploadFile={subjectAct.handleUploadEvalFile}
+          onRandomPickChange={subjectAct.setRandomItemCount}
+          onTransferNumbersChange={setTransferNumbers}
+          onGenerate={subjectAct.generateSubject}
         />
       ) : (
         <SubjectResultView
-          subjectResults={props.subjectResults}
-          tempSubjectResults={props.tempSubjectResults}
-          subjectDuplicates={props.subjectDuplicates}
-          tempSubjectDuplicates={props.tempSubjectDuplicates}
-          copiedIds={props.copiedIds}
-          busyAuditId={props.busyAuditId}
-          isGenerating={props.isGenerating}
-          isFixingBatch={props.isFixingBatch}
-          canResume={props.canResume}
-          onResumeGenerate={props.onResumeGenerate}
-          onBatchFix={props.onBatchFix}
-          onAddMore={props.onAddMore}
-          onResetCopied={props.onResetCopied}
-          onMergeToTemp={props.onMergeToTemp}
-          onClearTemp={props.onClearTemp}
-          onCopy={props.onCopy}
-          onEditChange={props.onEditChange}
-          onToggleEdit={props.onToggleEdit}
-          onRegenerate={props.onRegenerate}
-          onDelete={props.onDelete}
-          onAuditFix={props.onAuditFix}
-          onUpdateSubjectText={props.onUpdateSubjectText}
-          onUpdateTempText={props.onUpdateTempText}
-          onExportExcel={props.onExportExcel}
-          onExportHwp={props.onExportHwp}
+          subjectResults={subjectResults}
+          tempSubjectResults={tempSubjectResults}
+          subjectDuplicates={subjectDuplicates}
+          tempSubjectDuplicates={tempSubjectDuplicates}
+          copiedIds={copiedIds}
+          busyAuditId={toolsAct.busyAuditId}
+          isGenerating={subjectAct.isGenerating}
+          isFixingBatch={toolsAct.isFixingBatch}
+          canResume={subjectAct.canResume}
+          onResumeGenerate={subjectAct.resumeSubject}
+          onBatchFix={() =>
+            toolsAct.handleBatchAuditFix(
+              subjectResults,
+              1500,
+              subjectDuplicates,
+              (id, fixed) =>
+                setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'subj',
+            )
+          }
+          onAddMore={subjectAct.addMoreSubject}
+          onResetCopied={() => {
+            setCopiedIds({});
+            setToast({ type: 'success', message: '복사 완료 표시를 초기화했습니다.' });
+          }}
+          onMergeToTemp={subjectAct.mergeSubjectToTemp}
+          onClearTemp={() =>
+            askConfirm('통합 보관함에 모인 모든 교과 평가 데이터가 비워집니다.', () => {
+              setTempSubjectResults([]);
+              setToast({ type: 'success', message: '통합 보관함이 비워졌습니다.' });
+            })
+          }
+          onCopy={toolsAct.handleCopy}
+          onEditChange={(id, text) =>
+            setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text } : x)))
+          }
+          onToggleEdit={(id) =>
+            setSubjectResults((prev) =>
+              prev.map((x) => (x.id === id ? { ...x, isEditing: !x.isEditing } : x)),
+            )
+          }
+          onRegenerate={subjectAct.regenerateSubject}
+          onDelete={(id) =>
+            askConfirm('이 교과 평가 문장을 삭제할까요?', () => {
+              setSubjectResults((prev) => prev.filter((x) => x.id !== id));
+              setToast({ type: 'success', message: '문장이 삭제되었습니다.' });
+            })
+          }
+          onAuditFix={toolsAct.handleAuditFix}
+          onUpdateSubjectText={(id, fixed) =>
+            setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)))
+          }
+          onUpdateTempText={(idx, fixed) =>
+            setTempSubjectResults((prev) => prev.map((x, i) => (i === idx ? { ...x, text: fixed } : x)))
+          }
+          onExportExcel={() => toolsAct.handleExportExcel('vibehong_교과평가', tempSubjectResults, 1500)}
+          onExportHwp={() => toolsAct.handleExportHwp('vibehong_교과평가', tempSubjectResults, 1500)}
         />
+      )}
+
+      {subjectAct.uploadPreview && (
+        <Suspense fallback={null}>
+          <UploadPreviewModal
+            preview={subjectAct.uploadPreview}
+            levelDef={subjectAct.levelDef}
+            onChange={subjectAct.setUploadPreview}
+            onApply={subjectAct.applyUploadPreview}
+          />
+        </Suspense>
       )}
     </div>
   );
 }
+
+export default SubjectWorkspace;

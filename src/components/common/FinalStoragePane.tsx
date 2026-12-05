@@ -7,7 +7,8 @@ import {
   Download,
   FileSpreadsheet,
 } from 'lucide-react';
-import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../types/neis';
+import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../types/neis';
+import { checkNeisWarnings } from '../../utils/neis';
 import { HighlightedNeisText } from './HighlightedNeisText';
 import { NeisMetaBar } from './NeisMetaBar';
 import { QuickCopyList } from './QuickCopyList';
@@ -35,7 +36,7 @@ interface FinalStoragePaneProps {
     text: string,
     mode: AuditFixMode,
     apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+    extra?: { byteLimit?: number; warnings?: NeisWarning[]; coachIssues?: CoachIssue[] },
   ) => void;
   onUpdateText: (idx: number, fixed: string) => void;
   onExportExcel: () => void;
@@ -148,7 +149,18 @@ export function FinalStoragePane({
                       <span>{isCopied ? '복사됨' : '복사'}</span>
                     </button>
                   </div>
-                  <HighlightedNeisText text={r.text} />
+                  <HighlightedNeisText
+                    text={r.text}
+                    onQuickSanitize={() =>
+                      onAuditFix(
+                        `${keyPrefix}_${idx}`,
+                        r.text,
+                        'sanitize',
+                        (fixed) => onUpdateText(idx, fixed),
+                        { warnings: checkNeisWarnings(r.text) },
+                      )
+                    }
+                  />
                   <NeisMetaBar
                     text={r.text}
                     byteLimit={byteLimit}
@@ -175,6 +187,15 @@ export function FinalStoragePane({
                     onRewriteDup={() =>
                       onAuditFix(`${keyPrefix}_${idx}`, r.text, 'dedup', (fixed) =>
                         onUpdateText(idx, fixed),
+                      )
+                    }
+                    onCoachUpgrade={(issues) =>
+                      onAuditFix(
+                        `${keyPrefix}_${idx}`,
+                        r.text,
+                        'coach',
+                        (fixed) => onUpdateText(idx, fixed),
+                        { coachIssues: issues },
                       )
                     }
                   />

@@ -11,9 +11,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { BehaviorResultItem, BehaviorSummaryLevels } from '../../../types/domain';
-import type { AuditFixMode, NeisWarning } from '../../../types/neis';
+import type { AuditFixMode, CoachIssue, NeisWarning } from '../../../types/neis';
 import { calculateRows } from '../../../utils/text';
+import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
+import { SentenceDiffBar } from '../../common/SentenceDiffBar';
 
 interface BehaviorResultViewProps {
   results: BehaviorResultItem[];
@@ -40,7 +42,7 @@ interface BehaviorResultViewProps {
     text: string,
     mode: AuditFixMode,
     apply: (fixed: string) => void,
-    extra?: { byteLimit?: number; warnings?: NeisWarning[] },
+    extra?: { byteLimit?: number; warnings?: NeisWarning[]; coachIssues?: CoachIssue[] },
   ) => void;
   onApplySentenceAudit: (id: string | number, fixed: string) => void;
 }
@@ -172,6 +174,20 @@ export function BehaviorResultView({
                       { warnings: warns },
                     )
                   }
+                  onCoachUpgrade={(issues) =>
+                    onAuditFix(
+                      `beh_${r.id}`,
+                      r.text,
+                      'coach',
+                      (fixed) => onApplySentenceAudit(r.id, fixed),
+                      { coachIssues: issues },
+                    )
+                  }
+                />
+                <SentenceDiffBar
+                  historyKey={`beh_${r.id}`}
+                  currentText={r.text}
+                  onRestore={(prevText) => onApplySentenceAudit(r.id, prevText)}
                 />
               </div>
             );
@@ -231,11 +247,21 @@ export function BehaviorResultView({
         </div>
       </div>
 
-      <div className="surface-subtle p-4 sm:p-5 rounded-2xl border">
+      <div className="surface-subtle p-4 sm:p-5 rounded-2xl border space-y-2.5">
+        {combinedResult.trim() && (
+          <div className="surface-card rounded-xl border p-3">
+            <HighlightedNeisText
+              text={combinedResult}
+              onQuickSanitize={() =>
+                onAuditFix('beh_summary', combinedResult, 'sanitize', onChangeCombined)
+              }
+            />
+          </div>
+        )}
         <textarea
           value={combinedResult}
           onChange={(e) => onChangeCombined(e.target.value)}
-          className="w-full bg-transparent border-none text-slate-800 dark:text-slate-100 leading-7 text-sm sm:text-base resize-none h-[150px] focus:ring-0"
+          className="surface-input w-full border rounded-xl p-3 neis-prose resize-y h-[135px]"
           placeholder="이어 붙인 종합의견 문단이 여기에 표시됩니다."
         />
         <NeisMetaBar
@@ -252,6 +278,16 @@ export function BehaviorResultView({
               warnings: warns,
             })
           }
+          onCoachUpgrade={(issues) =>
+            onAuditFix('beh_summary', combinedResult, 'coach', onChangeCombined, {
+              coachIssues: issues,
+            })
+          }
+        />
+        <SentenceDiffBar
+          historyKey="beh_summary"
+          currentText={combinedResult}
+          onRestore={onChangeCombined}
         />
         <div className="flex justify-end mt-3 gap-2">
           <button

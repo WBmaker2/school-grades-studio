@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import {
   ArrowRight,
+  Clock,
   GraduationCap,
   KeyRound,
   Moon,
@@ -8,6 +10,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { GRADE_META_LIST } from '../../data/prompts';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import type { GradeLevel } from '../../types/domain';
 import { VibehongLogo } from '../common/VibehongLogo';
 
@@ -26,6 +29,12 @@ const TONE_BADGE: Record<'amber' | 'emerald' | 'indigo', string> = {
   indigo: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200',
 };
 
+const QUICK_STEPS = [
+  { num: '1', title: '무료 API 키 연결', desc: 'Google AI Studio 무료 키 (일 500회)' },
+  { num: '2', title: '학년·평가 기준 입력', desc: '2022 개정 성취기준·엑셀 평가표 지원' },
+  { num: '3', title: 'AI 검수·나이스 복사', desc: '품질 코칭·금지어·항상 위 미니 복사 창' },
+];
+
 export function GradeSelectionScreen({
   onSelectGrade,
   onStartDemo,
@@ -34,6 +43,38 @@ export function GradeSelectionScreen({
   hasApiKey,
   onOpenApiKey,
 }: GradeSelectionScreenProps) {
+  const slots = useWorkspaceStore((s) => s.store.slots);
+  const selectProjectSlot = useWorkspaceStore((s) => s.selectProjectSlot);
+
+  const recentSlot = useMemo(() => {
+    const withWork = slots
+      .filter((s) => {
+        const snap = s.snapshot;
+        if (!snap?.gradeLevel) return false;
+        const count =
+          (snap.subjectResults?.length || 0) +
+          (snap.tempSubjectResults?.length || 0) +
+          (snap.behaviorResults?.length || 0) +
+          (snap.behaviorBatchResults?.length || 0) +
+          (snap.creativeResults?.length || 0);
+        return count > 0;
+      })
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    return withWork[0] ?? null;
+  }, [slots]);
+
+  const recentCount = recentSlot
+    ? (recentSlot.snapshot.tempSubjectResults?.length ||
+        recentSlot.snapshot.subjectResults?.length ||
+        0) +
+      (recentSlot.snapshot.behaviorBatchResults?.length ||
+        recentSlot.snapshot.behaviorResults?.length ||
+        0) +
+      (recentSlot.snapshot.tempCreativeResults?.length ||
+        recentSlot.snapshot.creativeResults?.length ||
+        0)
+    : 0;
+
   return (
     <div className="min-h-dvh flex flex-col justify-between p-4 sm:p-8 max-w-5xl mx-auto">
       <div className="flex items-center justify-between gap-3">
@@ -59,7 +100,7 @@ export function GradeSelectionScreen({
         </div>
       </div>
 
-      <main className="my-8 sm:my-12 space-y-8 animate-fadeIn">
+      <main className="my-6 sm:my-10 space-y-7 animate-fadeIn">
         <div className="text-center space-y-3 max-w-2xl mx-auto">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-800 text-xs font-bold">
             <Sparkles size={13} />
@@ -70,14 +111,14 @@ export function GradeSelectionScreen({
             <br className="sm:hidden" /> 생기부 작성을 시작하세요
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-            학년군별 발달 수준과 2022 개정 교육과정 성취기준을 반영하며, 나이스 바이트 계산 ·
-            금지어 인라인 검수 · 중복도 자동 감지까지 한 번에 지원합니다.
+            2022 개정 교육과정 전 교과 성취기준과 나이스 바이트 · 금지어 팝오버 검수 · 품질 코칭까지 한곳에서 지원합니다.
           </p>
-          <div className="pt-1 flex justify-center">
+
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={onStartDemo}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
             >
               <Sparkles size={14} />
               <span>API 키 없이 샘플 데이터로 먼저 체험하기</span>
@@ -86,13 +127,58 @@ export function GradeSelectionScreen({
           </div>
         </div>
 
+        {/* 재방문 교사용 최근 작업 바로 이어하기 카드 */}
+        {recentSlot && (
+          <div className="studio-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border-indigo-200 dark:border-indigo-800">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
+                <Clock size={17} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                  최근 작업 바로 이어하기
+                </p>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate tabular-nums">
+                  {recentSlot.name} · {recentSlot.snapshot.gradeLevel}학년 (저장된 문장 {recentCount}건)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => selectProjectSlot(recentSlot.id)}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>이어서 작업하기</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+
+        {/* 3단계 미니 흐름 가이드 */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {QUICK_STEPS.map((st) => (
+            <div
+              key={st.num}
+              className="surface-subtle border rounded-2xl px-3.5 py-2.5 flex items-start gap-2.5 text-xs"
+            >
+              <span className="w-5 h-5 rounded-full bg-indigo-700 text-white text-[11px] font-extrabold flex items-center justify-center flex-shrink-0 mt-0.5 tabular-nums">
+                {st.num}
+              </span>
+              <div>
+                <p className="font-bold text-slate-800 dark:text-slate-100">{st.title}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{st.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {GRADE_META_LIST.map((item) => (
             <button
               key={item.grade}
               type="button"
               onClick={() => onSelectGrade(item.grade)}
-              className="studio-card group text-left p-5 rounded-3xl hover:border-indigo-400 dark:hover:border-indigo-500 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-4"
+              className="studio-card group text-left p-5 rounded-2xl hover:border-indigo-400 dark:hover:border-indigo-500 hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -101,14 +187,14 @@ export function GradeSelectionScreen({
                   </span>
                   <GraduationCap
                     size={18}
-                    className="text-slate-400 group-hover:text-indigo-500 transition-colors"
+                    className="text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
                   />
                 </div>
                 <div>
                   <h2 className="text-xl font-black text-slate-900 dark:text-white">
                     초등학교 {item.grade}학년
                   </h2>
-                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 mt-0.5">
+                  <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 mt-0.5">
                     {item.tag}
                   </p>
                 </div>
@@ -120,7 +206,7 @@ export function GradeSelectionScreen({
                 <span>스튜디오 입장</span>
                 <ArrowRight
                   size={15}
-                  className="text-indigo-500 group-hover:translate-x-1 transition-transform"
+                  className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-1 transition-transform"
                 />
               </div>
             </button>
@@ -129,7 +215,7 @@ export function GradeSelectionScreen({
       </main>
 
       <footer className="text-center text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2 py-2">
-        <ShieldCheck size={14} className="text-indigo-500" />
+        <ShieldCheck size={14} className="text-indigo-600 dark:text-indigo-400" />
         <span>모든 작업과 API 키는 현재 브라우저에만 안전하게 보관되며 외부 서버로 저장되지 않습니다.</span>
       </footer>
     </div>

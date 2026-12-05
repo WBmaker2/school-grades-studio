@@ -32,6 +32,7 @@ import {
   saveProjectStoreAsync,
   type StorageUsageSummary,
 } from '../utils/storageDb';
+import { broadcastTabSync } from '../utils/tabSync';
 import {
   fieldsToSnapshot,
   snapshotToFields,
@@ -119,6 +120,9 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
       const state = get();
       const nextStore = syncCurrentSlotInStore(state);
       const res = await saveProjectStoreAsync(nextStore);
+      if (res.ok) {
+        broadcastTabSync({ type: 'store-updated', activeSlotId: nextStore.activeSlotId });
+      }
       const now = new Date();
       const stamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       set({

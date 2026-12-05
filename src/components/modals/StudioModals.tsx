@@ -1,35 +1,31 @@
+import { lazy, Suspense } from 'react';
 import type { GeminiRequestConfig } from '../../services/geminiClient';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import type { LevelDef } from '../../types/domain';
-import type { UploadPreviewState } from '../../types/neis';
 import { ApiKeyModal } from './ApiKeyModal';
 import { ConfirmModal } from './ConfirmModal';
-import { CustomRulesModal } from './CustomRulesModal';
-import { OfficerEvalModal } from './OfficerEvalModal';
 import { PiiWarningModal } from './PiiWarningModal';
-import { PresetShareModal } from './PresetShareModal';
-import { UploadPreviewModal } from './UploadPreviewModal';
-import { WorkspaceModal } from './WorkspaceModal';
+
+const CustomRulesModal = lazy(() =>
+  import('./CustomRulesModal').then((m) => ({ default: m.CustomRulesModal })),
+);
+const OfficerEvalModal = lazy(() =>
+  import('./OfficerEvalModal').then((m) => ({ default: m.OfficerEvalModal })),
+);
+const PresetShareModal = lazy(() =>
+  import('./PresetShareModal').then((m) => ({ default: m.PresetShareModal })),
+);
+const WorkspaceModal = lazy(() =>
+  import('./WorkspaceModal').then((m) => ({ default: m.WorkspaceModal })),
+);
 
 interface StudioModalsProps {
   config: GeminiRequestConfig;
-  levelDef: LevelDef;
-  uploadPreview: UploadPreviewState | null;
   onCopy: (text: string, trackId?: string) => void;
-  onChangeUploadPreview: (next: UploadPreviewState | null) => void;
-  onApplyUploadPreview: () => void;
 }
 
-export function StudioModals({
-  config,
-  levelDef,
-  uploadPreview,
-  onCopy,
-  onChangeUploadPreview,
-  onApplyUploadPreview,
-}: StudioModalsProps) {
+export function StudioModals({ config, onCopy }: StudioModalsProps) {
   const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
   const copiedIds = useWorkspaceStore((s) => s.copiedIds);
   const exportBackup = useWorkspaceStore((s) => s.exportBackup);
@@ -45,6 +41,7 @@ export function StudioModals({
   const showWorkspaceModal = useUiStore((s) => s.showWorkspaceModal);
   const showOfficerModal = useUiStore((s) => s.showOfficerModal);
   const showCustomRulesModal = useUiStore((s) => s.showCustomRulesModal);
+  const showPresetShareModal = useUiStore((s) => s.showPresetShareModal);
   const confirmModal = useUiStore((s) => s.confirmModal);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
@@ -57,14 +54,8 @@ export function StudioModals({
 
   return (
     <>
-      {gradeLevel && (
-        <>
-          <UploadPreviewModal
-            preview={uploadPreview}
-            levelDef={levelDef}
-            onChange={onChangeUploadPreview}
-            onApply={onApplyUploadPreview}
-          />
+      <Suspense fallback={null}>
+        {gradeLevel && showOfficerModal && (
           <OfficerEvalModal
             open={showOfficerModal}
             onClose={() => setShowOfficerModal(false)}
@@ -74,6 +65,8 @@ export function StudioModals({
             onCopy={onCopy}
             onNotify={setToast}
           />
+        )}
+        {gradeLevel && showWorkspaceModal && (
           <WorkspaceModal
             open={showWorkspaceModal}
             onClose={() => setShowWorkspaceModal(false)}
@@ -116,14 +109,16 @@ export function StudioModals({
               )
             }
           />
-        </>
-      )}
+        )}
+        {showCustomRulesModal && (
+          <CustomRulesModal
+            open={showCustomRulesModal}
+            onClose={() => setShowCustomRulesModal(false)}
+          />
+        )}
+        {showPresetShareModal && <PresetShareModal />}
+      </Suspense>
 
-      <CustomRulesModal
-        open={showCustomRulesModal}
-        onClose={() => setShowCustomRulesModal(false)}
-      />
-      <PresetShareModal />
       <PiiWarningModal />
       <ConfirmModal modal={confirmModal} onClose={closeConfirm} />
 
