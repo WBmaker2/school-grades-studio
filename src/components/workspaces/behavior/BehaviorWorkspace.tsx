@@ -1,15 +1,28 @@
-import type { BehaviorData, BehaviorResultItem, BehaviorSummaryLevels } from '../../../types/domain';
+import type {
+  BehaviorBatchResultItem,
+  BehaviorBatchRow,
+  BehaviorData,
+  BehaviorResultItem,
+  BehaviorSummaryLevels,
+  WritingStyleConfig,
+} from '../../../types/domain';
 import type { AuditFixMode, NeisWarning } from '../../../types/neis';
+import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
+import { BehaviorBatchView } from './BehaviorBatchView';
 import { BehaviorResultView } from './BehaviorResultView';
 import { BehaviorSetupView } from './BehaviorSetupView';
 
 interface BehaviorWorkspaceProps {
-  step: 'setup' | 'result';
-  onStepChange: (step: 'setup' | 'result') => void;
+  step: 'setup' | 'result' | 'batch';
+  onStepChange: (step: 'setup' | 'result' | 'batch') => void;
+  writingStyle: WritingStyleConfig;
+  onChangeWritingStyle: (next: WritingStyleConfig) => void;
   behaviorData: BehaviorData;
   behaviorResults: BehaviorResultItem[];
   combinedBehaviorResult: string;
+  behaviorBatchRows: BehaviorBatchRow[];
+  behaviorBatchResults: BehaviorBatchResultItem[];
   summaryLevels: BehaviorSummaryLevels;
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
@@ -30,6 +43,11 @@ interface BehaviorWorkspaceProps {
   onChangeCombined: (text: string) => void;
   onChangeSummaryLevels: (next: BehaviorSummaryLevels) => void;
   onRegenerateSummary: () => void;
+  onChangeBatchRows: (next: BehaviorBatchRow[]) => void;
+  onGenerateBatch: (resume: boolean) => void;
+  onUpdateBatchResultText: (id: string, text: string) => void;
+  onExportBatchExcel: () => void;
+  onExportBatchHwp: () => void;
   onAuditFix: (
     auditKey: string,
     text: string,
@@ -41,7 +59,7 @@ interface BehaviorWorkspaceProps {
 }
 
 export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
-  const { step, onStepChange, behaviorResults } = props;
+  const { step, onStepChange, behaviorResults, behaviorBatchResults } = props;
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -51,7 +69,11 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
             Behavior & Comprehensive Opinion
           </span>
           <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-            {step === 'setup' ? '행동발달 관찰 요소 입력' : '행동발달 문장 · 종합의견 다듬기'}
+            {step === 'setup'
+              ? '행동발달 관찰 요소 입력'
+              : step === 'batch'
+                ? '행동발달 학급 일괄 작성 (표)'
+                : '행동발달 문장 · 종합의견 다듬기'}
           </h2>
         </div>
         <SubStepSwitch
@@ -59,11 +81,16 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
           current={step}
           onChange={onStepChange}
           steps={[
-            { id: 'setup', label: '1. 관찰 입력' },
-            { id: 'result', label: '2. 결과 · 종합의견', badge: behaviorResults.length },
+            { id: 'setup', label: '1. 단일 입력' },
+            { id: 'result', label: '2. 종합의견', badge: behaviorResults.length },
+            { id: 'batch', label: '3. 학급 일괄(표)', badge: behaviorBatchResults.length },
           ]}
         />
       </div>
+
+      {step !== 'result' && (
+        <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
+      )}
 
       {step === 'setup' ? (
         <BehaviorSetupView
@@ -73,6 +100,21 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
           onToggleTag={props.onToggleTag}
           onResetTags={props.onResetTags}
           onGenerate={props.onGenerate}
+        />
+      ) : step === 'batch' ? (
+        <BehaviorBatchView
+          rows={props.behaviorBatchRows}
+          results={props.behaviorBatchResults}
+          copiedIds={props.copiedIds}
+          busyAuditId={props.busyAuditId}
+          isGenerating={props.isGenerating}
+          onChangeRows={props.onChangeBatchRows}
+          onGenerateBatch={props.onGenerateBatch}
+          onUpdateResultText={props.onUpdateBatchResultText}
+          onCopy={props.onCopy}
+          onExportExcel={props.onExportBatchExcel}
+          onExportHwp={props.onExportBatchHwp}
+          onAuditFix={props.onAuditFix}
         />
       ) : (
         <BehaviorResultView

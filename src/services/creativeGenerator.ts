@@ -1,17 +1,36 @@
 import { AI_CHUNK_SIZE } from '../data/models';
 import { GRADE_LEVEL_PROMPTS } from '../data/prompts';
-import type { CreativeData, CreativeResultItem, GradeLevel, OfficerResultItem } from '../types/domain';
+import { buildStyleInstruction } from '../data/stylePresets';
+import type {
+  CreativeData,
+  CreativeResultItem,
+  GradeLevel,
+  OfficerResultItem,
+  WritingStyleConfig,
+} from '../types/domain';
 import { checkSpelling, shuffle, withOfficerPrefix } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
 
 export async function generateCreativeBatch(params: {
   config: GeminiRequestConfig;
   gradeLevel: GradeLevel;
+  writingStyle?: WritingStyleConfig;
   data: CreativeData;
   transferList: number[];
-  onProgress: (label: string, current: number, total: number) => void;
+  existingResults?: CreativeResultItem[];
+  onProgress: (label: string, current: number, total: number, preview?: string) => void;
+  onPartialResults?: (partial: CreativeResultItem[]) => void;
 }): Promise<{ results: CreativeResultItem[]; perStudentCount: number }> {
-  const { config, gradeLevel, data, transferList, onProgress } = params;
+  const {
+    config,
+    gradeLevel,
+    writingStyle,
+    data,
+    transferList,
+    existingResults = [],
+    onProgress,
+    onPartialResults,
+  } = params;
   const { category, studentCount, sentencesPerStudent, creativeMode, selectedEvents, customInput } = data;
   const activityDetails = customInput.trim();
   const isAutonomous = category === '자율활동';
@@ -31,11 +50,20 @@ export async function generateCreativeBatch(params: {
     );
   }
 
-  const gradePrompt = GRADE_LEVEL_PROMPTS[gradeLevel] || '';
-  const allParagraphs: string[] = [];
-  onProgress(`${category} 문장 분할 생성 중...`, 0, studentCount);
+  // 학생 번호 시퀀스 사전 계산(전학생 결번 제외)
+  const studentNumbers: number[] = [];
+  let cursorNo = 1;
+  for (let i = 0; i < studentCount; i++) {
+    while (transferList.includes(cursorNo)) cursorNo++;
+    studentNumbers.push(cursorNo++);
+  }
 
-  for (let start = 0; start < studentCount; start += AI_CHUNK_SIZE) {
+  const accumulated: CreativeResultItem[] = [...existingResults];
+  const startFrom = accumulated.length;
+  const gradePrompt = `${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
+  onProgress(`${category} 문장 분할 생성 중...`, startFrom, studentCount);
+
+  for (let start = startFrom; start < studentCount; start += AI_CHUNK_SIZE) {
     const batchSize = Math.min(AI_CHUNK_SIZE, studentCount - start);
     const systemPrompt = `당신은 초등학교 교사입니다. 제시된 ${category} 활동을 바탕으로 생활기록부 창의적 체험활동 특기사항 평어를 작성하세요.
 1. 활동 이름만 나열하지 말고 구체적인 참여 모습, 태도, 역할, 성장을 행동 묘사로 작성하세요.
@@ -50,14 +78,22 @@ export async function generateCreativeBatch(params: {
     if (isAutonomous && perStudentActivities) {
       const batchActs = perStudentActivities.slice(start, start + batchSize);
       const assignmentText = batchActs
-        .map((acts, i) => `${start + i + 1}번 학생: ${acts.join(', ')}`)
+        .map((acts, i) => `${studentNumbers[start + i]}번 학생: ${acts.join(', ')}`)
         .join('\n');
-      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번)\n\n[학생별 배정 활동]\n${assignmentText}\n${activityDetails ? `\n추가 특이사항(참고): ${activityDetails}\n` : ''}\n각 학생 단락의 문장 수는 배정된 활동 수와 같아야 하며 list의 길이는 정확히 ${batchSize}입니다.`;
+      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n\n[학생별 배정 활동]\n${assignmentText}\n${activityDetails ? `\n추가 특이사항(참고): ${activityDetails}\n` : ''}\n각 학생 단락의 문장 수는 배정된 활동 수와 같아야 하며 list의 길이는 정확히 ${batchSize}입니다.`;
     } else {
-      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번)\n학생당 문장 수: ${perStudentCount}문장\n사용자 활동 정보: "${activityDetails}"\n\n${batchSize}명 각각 서로 다른 단락(${perStudentCount}문장)을 작성하세요. list의 길이는 정확히 ${batchSize}입니다.`;
+      userQuery = `활동 영역: ${category}\n이번 회차 생성 인원: ${batchSize}명 (전체 ${studentCount}명 중 ${start + 1}~${start + batchSize}번째)\n학생당 문장 수: ${perStudentCount}문장\n사용자 활동 정보: "${activityDetails}"\n\n${batchSize}명 각각 서로 다른 단락(${perStudentCount}문장)을 작성하세요. list의 길이는 정확히 ${batchSize}입니다.`;
     }
 
-    const response = await callGeminiStructured(config, userQuery, systemPrompt);
+    const response = await callGeminiStructured(
+      {
+        ...config,
+        onStreamDelta: (preview) =>
+          onProgress(`${category} 문장 분할 생성 중...`, accumulated.length, studentCount, preview),
+      },
+      userQuery,
+      systemPrompt,
+    );
     if (!Array.isArray(response.list)) {
       throw new Error('AI 응답 형식이 올바르지 않습니다.');
     }
@@ -75,25 +111,23 @@ export async function generateCreativeBatch(params: {
       batchParagraphs = rawList;
     }
 
-    allParagraphs.push(...batchParagraphs.slice(0, batchSize));
-    onProgress(`${category} 문장 분할 생성 중...`, Math.min(start + batchSize, studentCount), studentCount);
+    batchParagraphs.slice(0, batchSize).forEach((text, i) => {
+      const idx = start + i;
+      accumulated.push({
+        id: Date.now() + idx,
+        level: category,
+        text: checkSpelling(text),
+        studentNo: studentNumbers[idx],
+        isLoading: false,
+        isEditing: false,
+      });
+    });
+
+    onProgress(`${category} 문장 분할 생성 중...`, Math.min(accumulated.length, studentCount), studentCount);
+    onPartialResults?.([...accumulated]);
   }
 
-  let studentNo = 1;
-  const results: CreativeResultItem[] = allParagraphs.map((text, index) => {
-    while (transferList.includes(studentNo)) studentNo++;
-    const assigned = studentNo++;
-    return {
-      id: Date.now() + index,
-      level: category,
-      text: checkSpelling(text),
-      studentNo: assigned,
-      isLoading: false,
-      isEditing: false,
-    };
-  });
-
-  return { results, perStudentCount };
+  return { results: accumulated, perStudentCount };
 }
 
 export async function generateAdditionalCreative(
@@ -101,6 +135,7 @@ export async function generateAdditionalCreative(
   gradeLevel: GradeLevel,
   data: CreativeData,
   count: number,
+  writingStyle?: WritingStyleConfig,
 ): Promise<CreativeResultItem[]> {
   const { category, selectedEvents, customInput } = data;
   let activityDetails = customInput.trim();
@@ -114,12 +149,11 @@ export async function generateAdditionalCreative(
       .join(' ');
   }
 
-  const systemPrompt = `당신은 초등학교 교사입니다. 제시된 ${category} 활동을 바탕으로 구체적인 참여 모습과 태도를 담은 특기사항 평어를 추가로 생성하세요. 쉬운 우리말을 사용하고 '~함.', '~임.'으로 끝내며 JSON 객체 { "list": ["문장1", ...] }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}`;
+  const systemPrompt = `당신은 초등학교 교사입니다. 제시된 ${category} 활동을 바탕으로 구체적인 참여 모습과 태도를 담은 특기사항 평어를 추가로 생성하세요. 쉬운 우리말을 사용하고 '~함.', '~임.'으로 끝내며 JSON 객체 { "list": ["문장1", ...] }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `활동 영역: ${category}\n활동 정보: "${activityDetails}"\n추가로 생성할 문장 개수: ${count}개`;
   const response = await callGeminiStructured(config, userQuery, systemPrompt);
-  const list = response.list || [];
 
-  return list.map((text, index) => ({
+  return (response.list || []).map((text, index) => ({
     id: Date.now() + index,
     level: category,
     text: checkSpelling(text),
@@ -132,8 +166,9 @@ export async function regenerateCreativeItem(
   config: GeminiRequestConfig,
   gradeLevel: GradeLevel,
   originalText: string,
+  writingStyle?: WritingStyleConfig,
 ): Promise<string> {
-  const systemPrompt = `당신은 생활기록부 창의적 체험활동 문장 전문가입니다. 입력된 단락의 문장 개수와 활동 내용은 유지하되 표현과 도입부를 새롭게 바꾸어 하나의 단락으로 반환하세요. '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "재작성 단락" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}`;
+  const systemPrompt = `당신은 생활기록부 창의적 체험활동 문장 전문가입니다. 입력된 단락의 문장 개수와 활동 내용은 유지하되 표현과 도입부를 새롭게 바꾸어 하나의 단락으로 반환하세요. '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "재작성 단락" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `원본 창의체험 단락: "${originalText}"\n문장 개수는 유지하되 표현을 새롭게 바꿔 작성하세요.`;
   const response = await callGeminiStructured(config, userQuery, systemPrompt);
   const fixed = response.result || response.list?.[0];

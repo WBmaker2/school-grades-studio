@@ -4,9 +4,47 @@ export type WorkspaceId = 'subject' | 'behavior' | 'creative' | 'tools';
 
 export interface SubStepState {
   subject: 'setup' | 'result';
-  behavior: 'setup' | 'result';
+  behavior: 'setup' | 'result' | 'batch';
   creative: 'setup' | 'result';
   tools: 'similar' | 'cumulative';
+}
+
+export interface WritingStyleConfig {
+  tone: 'balanced' | 'objective' | 'warm' | 'action';
+  length: 'concise' | 'standard' | 'detailed';
+  exampleText: string;
+}
+
+export interface BehaviorBatchRow {
+  studentNo: number;
+  personality: string;
+  learning: string;
+  social: string;
+  memo: string;
+}
+
+export interface BehaviorBatchResultItem {
+  id: string;
+  studentNo: number;
+  text: string;
+  isLoading?: boolean;
+  isEditing?: boolean;
+}
+
+export interface ProjectSlotMeta {
+  id: string;
+  name: string;
+  updatedAt: string;
+}
+
+export interface ProjectSlotRecord extends ProjectSlotMeta {
+  snapshot: Partial<WorkspaceSnapshot>;
+}
+
+export interface ProjectStoreV3 {
+  version: 3;
+  activeSlotId: string;
+  slots: ProjectSlotRecord[];
 }
 
 export type LevelMode = '4' | '3';
@@ -130,6 +168,7 @@ export interface WorkspaceSnapshot {
   savedAt: string;
   gradeLevel: GradeLevel | null;
   selectedModel: string;
+  writingStyle?: WritingStyleConfig;
   levelMode: LevelMode;
   levelNames: Record<string, string>;
   transferNumbers: string;
@@ -139,6 +178,8 @@ export interface WorkspaceSnapshot {
   behaviorData: BehaviorData;
   behaviorResults: BehaviorResultItem[];
   combinedBehaviorResult: string;
+  behaviorBatchRows?: BehaviorBatchRow[];
+  behaviorBatchResults?: BehaviorBatchResultItem[];
   creativeData: CreativeData;
   creativeResults: CreativeResultItem[];
   tempCreativeResults: CreativeResultItem[];

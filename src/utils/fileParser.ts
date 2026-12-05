@@ -117,11 +117,13 @@ function buildColumnStats(
   });
 
   let studentCount = 0;
+  let firstRatingRow = -1;
   let seq = 1;
   for (let r = 0; r < table.length; r++) {
     const cell = table[r]?.[colIdx] || '';
     const lvl = matchLevelId(cell, levelDef);
     if (!lvl) continue;
+    if (firstRatingRow === -1) firstRatingRow = r;
     const rawNo = parseInt(String(table[r]?.[noCol] || '').replace(/[^0-9]/g, ''), 10);
     const no = !Number.isNaN(rawNo) && rawNo >= 1 && rawNo <= 60 ? rawNo : seq;
     counts[lvl] += 1;
@@ -137,7 +139,16 @@ function buildColumnStats(
     positions[id] = posList[id].join(', ');
   });
 
-  const headerLabel = table[0]?.[colIdx] || `열 ${colIdx + 1}`;
+  // 등급 행 직전까지의 헤더 행 중 가장 가까운 비어있지 않은 라벨 사용
+  let headerLabel = '';
+  for (let r = Math.max(0, firstRatingRow - 1); r >= 0; r--) {
+    const candidate = (table[r]?.[colIdx] || '').trim();
+    if (candidate) {
+      headerLabel = candidate;
+      break;
+    }
+  }
+  if (!headerLabel) headerLabel = `열 ${colIdx + 1}`;
   return { label: headerLabel, studentCount, counts, positions };
 }
 

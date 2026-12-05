@@ -1,3 +1,4 @@
+import { buildHwpxBlob, type HwpxRow } from './exportHwpx';
 import { checkNeisWarnings, getNeisByteLength } from './neis';
 
 export interface ExportableRow {
@@ -9,7 +10,6 @@ export interface ExportableRow {
 
 /**
  * SheetJS(XLSX) 기반 서식 유지 엑셀(.xlsx) 내보내기 (필요 시점 동적 로드)
- * 번호 · 수준/영역 · 글자수 · 나이스 바이트 · 검수 상태 · 생기부 내용 열 너비/행 높이 정리
  */
 export async function downloadAsExcel(
   title: string,
@@ -55,7 +55,6 @@ export async function downloadAsExcel(
     { wch: 24 },
     { wch: 88 },
   ];
-  // 행 높이 자동 추정(줄바꿈 고려)
   ws['!rows'] = [
     { hpt: 24 },
     ...rows.map((r) => {
@@ -74,27 +73,46 @@ export async function downloadAsExcel(
   };
 }
 
-export function downloadTextAsHWP(
+/**
+ * 표준 OWPML 기반 정식 한글(.hwpx) 표 문서 내보내기
+ */
+export async function downloadTextAsHWP(
   title: string,
-  content: string | Array<string | { text: string }>,
-): { ok: boolean; message: string } {
-  const finalContent = Array.isArray(content)
-    ? content.map((item) => (typeof item === 'string' ? item : item.text)).join('\n\n\n\n')
-    : content;
+  content: string | Array<string | ExportableRow>,
+  byteLimit = 1500,
+): Promise<{ ok: boolean; message: string }> {
+  let rows: HwpxRow[];
+  if (typeof content === 'string') {
+    if (!content.trim()) return { ok: false, message: '저장할 내용이 없습니다.' };
+    rows = [{ no: 1, level: '종합', text: content.trim() }];
+  } else {
+    rows = content
+      .map((item, idx) => {
+        if (typeof item === 'string') {
+          return { no: idx + 1, level: '일반', text: item.trim() };
+        }
+        return {
+          no: item.studentNo ?? (item.position !== undefined ? item.position + 1 : idx + 1),
+          level: item.level || '일반',
+          text: (item.text || '').trim(),
+        };
+      })
+      .filter((r) => Boolean(r.text));
+  }
 
-  if (!finalContent.trim()) {
+  if (rows.length === 0) {
     return { ok: false, message: '저장할 내용이 없습니다.' };
   }
 
-  const blob = new Blob([finalContent], { type: 'text/plain;charset=utf-8' });
+  const blob = await buildHwpxBlob(title, rows, byteLimit);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${title}.hwp`;
+  link.download = `${title}.hwpx`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 
-  return { ok: true, message: `${title}.hwp 파일 다운로드를 시작했습니다.` };
+  return { ok: true, message: `${title}.hwpx 정식 한글 표 문서를 저장했습니다.` };
 }

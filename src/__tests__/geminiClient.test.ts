@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isAbortError,
+  isQuotaOrRateLimitError,
+  parseJsonResponse,
+} from '../services/geminiClient';
+import { buildStyleInstruction } from '../data/stylePresets';
+import { loadCurriculumForGrade } from '../data/curriculum/loader';
+
+describe('Gemini client helpers, style presets & lazy curriculum loader', () => {
+  it('detects 429 / quota exhaustion errors reliably', () => {
+    expect(isQuotaOrRateLimitError({ status: 429 })).toBe(true);
+    expect(isQuotaOrRateLimitError(new Error('RESOURCE_EXHAUSTED: quota exceeded'))).toBe(true);
+    expect(isQuotaOrRateLimitError(new Error('401 Unauthorized'))).toBe(false);
+  });
+
+  it('detects abort errors reliably', () => {
+    const abortErr = new Error('The operation was aborted.');
+    abortErr.name = 'AbortError';
+    expect(isAbortError(abortErr)).toBe(true);
+    expect(isAbortError(new Error('Network timeout'))).toBe(false);
+  });
+
+  it('parses fenced JSON, raw JSON objects, arrays, and numbered fallback lines', () => {
+    expect(parseJsonResponse('```json\n{"result":"완료함."}\n```')).toEqual({
+      result: '완료함.',
+    });
+    expect(parseJsonResponse('["첫 번째 문장임.", "두 번째 문장임."]')).toEqual({
+      list: ['첫 번째 문장임.', '두 번째 문장임.'],
+    });
+    expect(parseJsonResponse('1. 수업에 적극적으로 참여함.\n2. 친구와 협력하여 해결함.')).toEqual({
+      list: ['수업에 적극적으로 참여함.', '친구와 협력하여 해결함.'],
+    });
+  });
+
+  it('builds teacher style instruction including few-shot example', () => {
+    const instruction = buildStyleInstruction({
+      tone: 'warm',
+      length: 'concise',
+      exampleText: '친구의 말에 귀를 기울이며 협력하는 모습이 돋보임.',
+    });
+    expect(instruction).toContain('따뜻·격려형');
+    expect(instruction).toContain('간결 (1~2문장)');
+    expect(instruction).toContain('친구의 말에 귀를 기울이며');
+  });
+
+  it('lazy-loads curriculum standards per grade bucket', async () => {
+    const g1 = await loadCurriculumForGrade(1);
+    const g3 = await loadCurriculumForGrade(3);
+    const g5 = await loadCurriculumForGrade(5);
+    expect(Object.keys(g1)).toContain('국어');
+    expect(Object.keys(g3)).toContain('과학');
+    expect(Object.keys(g5)).toContain('실과');
+  });
+});

@@ -109,7 +109,7 @@ export function BehaviorResultView({
             className="bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-200 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 cursor-pointer"
           >
             <Download size={15} />
-            <span>HWP 저장</span>
+            <span>한글(.hwpx)</span>
           </button>
         </div>
       </div>

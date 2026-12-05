@@ -1,5 +1,6 @@
-import type { CreativeData, CreativeResultItem } from '../../../types/domain';
+import type { CreativeData, CreativeResultItem, WritingStyleConfig } from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
 import { CreativeResultView } from './CreativeResultView';
 import { CreativeSetupView } from './CreativeSetupView';
@@ -7,6 +8,8 @@ import { CreativeSetupView } from './CreativeSetupView';
 interface CreativeWorkspaceProps {
   step: 'setup' | 'result';
   onStepChange: (step: 'setup' | 'result') => void;
+  writingStyle: WritingStyleConfig;
+  onChangeWritingStyle: (next: WritingStyleConfig) => void;
   creativeData: CreativeData;
   creativeResults: CreativeResultItem[];
   tempCreativeResults: CreativeResultItem[];
@@ -17,10 +20,14 @@ interface CreativeWorkspaceProps {
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
   isGenerating: boolean;
+  isFixingBatch: boolean;
+  remainingToResume: number;
   onChangeData: (next: CreativeData) => void;
   onTransferNumbersChange: (val: string) => void;
   onOpenOfficerModal: () => void;
   onGenerate: () => void;
+  onResumeGenerate: () => void;
+  onBatchFix: () => void;
   onAddMore: (count: number) => void;
   onMergeToTemp: () => void;
   onClearTemp: () => void;
@@ -75,6 +82,10 @@ export function CreativeWorkspace(props: CreativeWorkspaceProps) {
         />
       </div>
 
+      {step === 'setup' && (
+        <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
+      )}
+
       {step === 'setup' ? (
         <CreativeSetupView
           creativeData={props.creativeData}
@@ -95,6 +106,10 @@ export function CreativeWorkspace(props: CreativeWorkspaceProps) {
           copiedIds={props.copiedIds}
           busyAuditId={props.busyAuditId}
           isGenerating={props.isGenerating}
+          isFixingBatch={props.isFixingBatch}
+          remainingToResume={props.remainingToResume}
+          onResumeGenerate={props.onResumeGenerate}
+          onBatchFix={props.onBatchFix}
           onAddMore={props.onAddMore}
           onMergeToTemp={props.onMergeToTemp}
           onClearTemp={props.onClearTemp}

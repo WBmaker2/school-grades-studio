@@ -1,4 +1,5 @@
-import { Check, Copy, Layers } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Keyboard, Layers } from 'lucide-react';
 import { getNeisByteLength } from '../../utils/neis';
 
 export interface QuickCopyItem {
@@ -25,8 +26,47 @@ export function QuickCopyList({
   onCopySingle,
   onCopyAll,
 }: QuickCopyListProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [keyboardActive, setKeyboardActive] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+
+  const clampedIndex = Math.min(activeIndex, Math.max(0, items.length - 1));
   const copiedCount = items.filter((item) => copiedIds[item.copyKey]).length;
   const pct = items.length > 0 ? Math.round((copiedCount / items.length) * 100) : 0;
+
+  useEffect(() => {
+    if (!keyboardActive) return;
+    rowRefs.current[clampedIndex]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [clampedIndex, keyboardActive]);
+
+  const findNextUncopiedIndex = (fromIndex: number): number => {
+    for (let i = fromIndex + 1; i < items.length; i++) {
+      if (!copiedIds[items[i].copyKey]) return i;
+    }
+    return Math.min(items.length - 1, fromIndex + 1);
+  };
+
+  const handleCopyAndAdvance = (idx: number) => {
+    const item = items[idx];
+    if (!item) return;
+    onCopySingle(item.text, item.copyKey);
+    setActiveIndex(findNextUncopiedIndex(idx));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (items.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'j') {
+      e.preventDefault();
+      setActiveIndex((prev) => Math.min(items.length - 1, prev + 1));
+    } else if (e.key === 'ArrowUp' || e.key === 'k') {
+      e.preventDefault();
+      setActiveIndex((prev) => Math.max(0, prev - 1));
+    } else if (e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      handleCopyAndAdvance(clampedIndex);
+    }
+  };
 
   const badgeTone =
     accentTone === 'rose'
@@ -34,18 +74,36 @@ export function QuickCopyList({
       : 'text-emerald-700 bg-emerald-100 dark:text-emerald-200 dark:bg-emerald-950/70';
 
   return (
-    <div className="space-y-2.5">
+    <div
+      ref={containerRef}
+      tabIndex={0}
+      onFocus={() => setKeyboardActive(true)}
+      onBlur={() => setKeyboardActive(false)}
+      onKeyDown={handleKeyDown}
+      aria-label="나이스 키보드 연속 복사 목록"
+      className="space-y-2.5 outline-none"
+    >
       <div className="surface-card p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-xs flex-wrap">
           <span className="font-bold text-slate-700 dark:text-slate-200">
             복사 진행률 {copiedCount}/{items.length}명 ({pct}%)
           </span>
-          <div className="w-24 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+          <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
             <div
               className="h-full bg-emerald-500 transition-all duration-300"
               style={{ width: `${pct}%` }}
             />
           </div>
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+              keyboardActive
+                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-200'
+                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+            }`}
+          >
+            <Keyboard size={11} />
+            <span>↑↓ 이동 · Enter 복사 후 다음</span>
+          </span>
         </div>
         <button
           type="button"
@@ -57,18 +115,28 @@ export function QuickCopyList({
         </button>
       </div>
 
-      {items.map((item) => {
+      {items.map((item, idx) => {
         const isCopied = Boolean(copiedIds[item.copyKey]);
+        const isSelected = keyboardActive && idx === clampedIndex;
         const bytes = getNeisByteLength(item.text);
         const isOver = bytes > byteLimit;
 
         return (
           <div
             key={item.key}
-            className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition-colors ${
-              isCopied
-                ? 'bg-emerald-50/90 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-700'
-                : 'surface-card'
+            ref={(el) => {
+              rowRefs.current[idx] = el;
+            }}
+            onClick={() => {
+              setActiveIndex(idx);
+              containerRef.current?.focus();
+            }}
+            className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition-all cursor-pointer ${
+              isSelected
+                ? 'ring-2 ring-indigo-500 border-indigo-400 dark:border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30'
+                : isCopied
+                  ? 'bg-emerald-50/90 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-700'
+                  : 'surface-card'
             }`}
           >
             <span
@@ -90,7 +158,11 @@ export function QuickCopyList({
             </div>
             <button
               type="button"
-              onClick={() => onCopySingle(item.text, item.copyKey)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCopyAndAdvance(idx);
+                containerRef.current?.focus();
+              }}
               className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 flex-shrink-0 cursor-pointer transition-colors ${
                 isCopied
                   ? 'bg-emerald-600 text-white'

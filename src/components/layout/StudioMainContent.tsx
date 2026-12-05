@@ -1,11 +1,10 @@
-import type { SubStepState, WorkspaceId } from '../../types/domain';
-import type { DuplicateInfo } from '../../types/neis';
 import type { useBehaviorActions } from '../../hooks/useBehaviorActions';
 import type { useCreativeActions } from '../../hooks/useCreativeActions';
 import type { useSubjectActions } from '../../hooks/useSubjectActions';
 import type { useToolsActions } from '../../hooks/useToolsActions';
 import type { useWorkspaceStorage } from '../../hooks/useWorkspaceStorage';
-import type { ToastMessage } from '../../types/neis';
+import type { SubStepState, WorkspaceId } from '../../types/domain';
+import type { DuplicateInfo, SessionStats, ToastMessage } from '../../types/neis';
 import { makeEvalItem, MAX_EVAL_ITEMS } from '../../utils/evalLevels';
 import { BehaviorWorkspace } from '../workspaces/behavior/BehaviorWorkspace';
 import { CreativeWorkspace } from '../workspaces/creative/CreativeWorkspace';
@@ -22,6 +21,7 @@ interface StudioMainContentProps {
   behaviorAct: ReturnType<typeof useBehaviorActions>;
   creativeAct: ReturnType<typeof useCreativeActions>;
   toolsAct: ReturnType<typeof useToolsActions>;
+  sessionStats: SessionStats;
   duplicates: {
     subject: Record<string | number, DuplicateInfo>;
     tempSubject: Record<string | number, DuplicateInfo>;
@@ -43,6 +43,7 @@ export function StudioMainContent({
   behaviorAct,
   creativeAct,
   toolsAct,
+  sessionStats,
   duplicates,
   setToast,
   askConfirm,
@@ -58,6 +59,8 @@ export function StudioMainContent({
             step={subStep.subject}
             onStepChange={(s) => setSubStep((p) => ({ ...p, subject: s }))}
             gradeLevel={storage.gradeLevel}
+            writingStyle={storage.writingStyle}
+            onChangeWritingStyle={storage.setWritingStyle}
             subjectData={storage.subjectData}
             subjectResults={storage.subjectResults}
             tempSubjectResults={storage.tempSubjectResults}
@@ -72,6 +75,8 @@ export function StudioMainContent({
             copiedIds={storage.copiedIds}
             busyAuditId={toolsAct.busyAuditId}
             isGenerating={subjectAct.isGenerating}
+            isFixingBatch={toolsAct.isFixingBatch}
+            canResume={subjectAct.canResume}
             isParsingFile={subjectAct.isParsingFile}
             onLevelModeChange={storage.setLevelMode}
             onLevelNameChange={(id, val) => storage.setLevelNames((prev) => ({ ...prev, [id]: val }))}
@@ -96,6 +101,18 @@ export function StudioMainContent({
             onRandomPickChange={subjectAct.setRandomItemCount}
             onTransferNumbersChange={storage.setTransferNumbers}
             onGenerate={subjectAct.generateSubject}
+            onResumeGenerate={subjectAct.resumeSubject}
+            onBatchFix={() =>
+              toolsAct.handleBatchAuditFix(
+                storage.subjectResults,
+                1500,
+                duplicates.subject,
+                (id, fixed) =>
+                  storage.setSubjectResults((prev) =>
+                    prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
+                  ),
+              )
+            }
             onAddMore={subjectAct.addMoreSubject}
             onResetCopied={() => {
               storage.setCopiedIds({});
@@ -103,9 +120,9 @@ export function StudioMainContent({
             }}
             onMergeToTemp={subjectAct.mergeSubjectToTemp}
             onClearTemp={() =>
-              askConfirm('최종 저장소에 모인 모든 교과 평가 데이터가 비워집니다.', () => {
+              askConfirm('통합 보관함에 모인 모든 교과 평가 데이터가 비워집니다.', () => {
                 storage.setTempSubjectResults([]);
-                setToast({ type: 'success', message: '최종 저장소가 비워졌습니다.' });
+                setToast({ type: 'success', message: '통합 보관함이 비워졌습니다.' });
               })
             }
             onCopy={toolsAct.handleCopy}
@@ -139,10 +156,7 @@ export function StudioMainContent({
               toolsAct.handleExportExcel('vibehong_교과평가', storage.tempSubjectResults, 1500)
             }
             onExportHwp={() =>
-              toolsAct.handleExportHwp(
-                'vibehong_교과평가',
-                storage.tempSubjectResults.map((r) => r.text),
-              )
+              toolsAct.handleExportHwp('vibehong_교과평가', storage.tempSubjectResults, 1500)
             }
           />
         )}
@@ -151,9 +165,13 @@ export function StudioMainContent({
           <BehaviorWorkspace
             step={subStep.behavior}
             onStepChange={(s) => setSubStep((p) => ({ ...p, behavior: s }))}
+            writingStyle={storage.writingStyle}
+            onChangeWritingStyle={storage.setWritingStyle}
             behaviorData={storage.behaviorData}
             behaviorResults={storage.behaviorResults}
             combinedBehaviorResult={storage.combinedBehaviorResult}
+            behaviorBatchRows={storage.behaviorBatchRows}
+            behaviorBatchResults={storage.behaviorBatchResults}
             summaryLevels={behaviorAct.summaryLevels}
             copiedIds={storage.copiedIds}
             busyAuditId={toolsAct.busyAuditId}
@@ -175,6 +193,7 @@ export function StudioMainContent({
                 'vibehong_행동발달_종합의견',
                 storage.combinedBehaviorResult ||
                   storage.behaviorResults.map((r) => r.text).join(' '),
+                1500,
               )
             }
             onChangeSentence={(id, text) =>
@@ -201,6 +220,19 @@ export function StudioMainContent({
             onChangeCombined={storage.setCombinedBehaviorResult}
             onChangeSummaryLevels={behaviorAct.setSummaryLevels}
             onRegenerateSummary={behaviorAct.regenerateSummary}
+            onChangeBatchRows={storage.setBehaviorBatchRows}
+            onGenerateBatch={behaviorAct.generateBatch}
+            onUpdateBatchResultText={(id, text) =>
+              storage.setBehaviorBatchResults((prev) =>
+                prev.map((x) => (x.id === id ? { ...x, text } : x)),
+              )
+            }
+            onExportBatchExcel={() =>
+              toolsAct.handleExportExcel('vibehong_행동발달_학급일괄', storage.behaviorBatchResults, 1500)
+            }
+            onExportBatchHwp={() =>
+              toolsAct.handleExportHwp('vibehong_행동발달_학급일괄', storage.behaviorBatchResults, 1500)
+            }
             onAuditFix={toolsAct.handleAuditFix}
             onApplySentenceAudit={(id, fixed) =>
               storage.setBehaviorResults((prev) => {
@@ -216,6 +248,8 @@ export function StudioMainContent({
           <CreativeWorkspace
             step={subStep.creative}
             onStepChange={(s) => setSubStep((p) => ({ ...p, creative: s }))}
+            writingStyle={storage.writingStyle}
+            onChangeWritingStyle={storage.setWritingStyle}
             creativeData={storage.creativeData}
             creativeResults={storage.creativeResults}
             tempCreativeResults={storage.tempCreativeResults}
@@ -226,16 +260,30 @@ export function StudioMainContent({
             copiedIds={storage.copiedIds}
             busyAuditId={toolsAct.busyAuditId}
             isGenerating={creativeAct.isGenerating}
+            isFixingBatch={toolsAct.isFixingBatch}
+            remainingToResume={creativeAct.remainingToResume}
             onChangeData={storage.setCreativeData}
             onTransferNumbersChange={storage.setTransferNumbers}
             onOpenOfficerModal={onOpenOfficerModal}
             onGenerate={creativeAct.generateCreative}
+            onResumeGenerate={creativeAct.resumeCreative}
+            onBatchFix={() =>
+              toolsAct.handleBatchAuditFix(
+                storage.creativeResults,
+                creativeAct.byteLimit,
+                duplicates.creative,
+                (id, fixed) =>
+                  storage.setCreativeResults((prev) =>
+                    prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
+                  ),
+              )
+            }
             onAddMore={creativeAct.addMoreCreative}
             onMergeToTemp={creativeAct.mergeCreativeToTemp}
             onClearTemp={() =>
-              askConfirm('최종 저장소에 모인 모든 창의체험 데이터가 비워집니다.', () => {
+              askConfirm('통합 보관함에 모인 모든 창의체험 데이터가 비워집니다.', () => {
                 storage.setTempCreativeResults([]);
-                setToast({ type: 'success', message: '최종 저장소가 비워졌습니다.' });
+                setToast({ type: 'success', message: '통합 보관함이 비워졌습니다.' });
               })
             }
             onCopy={toolsAct.handleCopy}
@@ -266,17 +314,10 @@ export function StudioMainContent({
               )
             }
             onExportRawExcel={() =>
-              toolsAct.handleExportExcel(
-                'vibehong_창의체험',
-                storage.creativeResults,
-                creativeAct.byteLimit,
-              )
+              toolsAct.handleExportExcel('vibehong_창의체험', storage.creativeResults, creativeAct.byteLimit)
             }
             onExportRawHwp={() =>
-              toolsAct.handleExportHwp(
-                'vibehong_창의체험',
-                storage.creativeResults.map((r) => r.text),
-              )
+              toolsAct.handleExportHwp('vibehong_창의체험', storage.creativeResults, creativeAct.byteLimit)
             }
             onExportTempExcel={() =>
               toolsAct.handleExportExcel(
@@ -288,7 +329,8 @@ export function StudioMainContent({
             onExportTempHwp={() =>
               toolsAct.handleExportHwp(
                 'vibehong_창의체험_최종',
-                storage.tempCreativeResults.map((r) => r.text),
+                storage.tempCreativeResults,
+                creativeAct.byteLimit,
               )
             }
           />
@@ -298,6 +340,8 @@ export function StudioMainContent({
           <ToolsWorkspace
             step={subStep.tools}
             onStepChange={(s) => setSubStep((p) => ({ ...p, tools: s }))}
+            writingStyle={storage.writingStyle}
+            onChangeWritingStyle={storage.setWritingStyle}
             similarData={storage.similarSentenceData}
             similarResults={storage.similarSentenceResults}
             similarDuplicates={duplicates.similar}
@@ -313,10 +357,7 @@ export function StudioMainContent({
               toolsAct.handleExportExcel('vibehong_유사문장', storage.similarSentenceResults, 1500)
             }
             onExportSimilarHwp={() =>
-              toolsAct.handleExportHwp(
-                'vibehong_유사문장',
-                storage.similarSentenceResults.map((r) => r.text),
-              )
+              toolsAct.handleExportHwp('vibehong_유사문장', storage.similarSentenceResults, 1500)
             }
             onUpdateSimilarText={(id, fixed) =>
               storage.setSimilarSentenceResults((prev) =>
@@ -329,17 +370,18 @@ export function StudioMainContent({
               toolsAct.handleExportExcel('vibehong_누가기록', storage.cumulativeResults, 1500)
             }
             onExportCumulativeHwp={() =>
-              toolsAct.handleExportHwp(
-                'vibehong_누가기록',
-                storage.cumulativeResults.map((r) => r.text),
-              )
+              toolsAct.handleExportHwp('vibehong_누가기록', storage.cumulativeResults, 1500)
             }
             onCopy={toolsAct.handleCopy}
             onAuditFix={toolsAct.handleAuditFix}
           />
         )}
 
-        <StudioFooter selectedModel={storage.selectedModel} lastSavedAt={storage.lastSavedAt} />
+        <StudioFooter
+          selectedModel={storage.selectedModel}
+          lastSavedAt={storage.lastSavedAt}
+          sessionStats={sessionStats}
+        />
       </div>
     </main>
   );

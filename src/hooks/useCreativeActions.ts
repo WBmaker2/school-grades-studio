@@ -5,7 +5,7 @@ import {
   generateCreativeBatch,
   regenerateCreativeItem,
 } from '../services/creativeGenerator';
-import type { GeminiRequestConfig } from '../services/geminiClient';
+import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
 import type { SubStepState, WorkspaceId } from '../types/domain';
 import type { GenerationProgress, ToastMessage } from '../types/neis';
 import type { useWorkspaceStorage } from './useWorkspaceStorage';
@@ -16,17 +16,33 @@ export function useCreativeActions(params: {
   storage: StorageApi;
   config: GeminiRequestConfig;
   transferList: number[];
+  startAbortable: () => AbortSignal;
+  clearAbort: () => void;
   setProgress: (p: GenerationProgress) => void;
   setWorkspace: (w: WorkspaceId) => void;
   setSubStep: React.Dispatch<React.SetStateAction<SubStepState>>;
   setToast: (msg: ToastMessage | null) => void;
 }) {
-  const { storage, config, transferList, setProgress, setWorkspace, setSubStep, setToast } = params;
+  const {
+    storage,
+    config,
+    transferList,
+    startAbortable,
+    clearAbort,
+    setProgress,
+    setWorkspace,
+    setSubStep,
+    setToast,
+  } = params;
   const [isGenerating, setIsGenerating] = useState(false);
+  const [wasInterrupted, setWasInterrupted] = useState(false);
 
   const byteLimit = getNeisByteLimit('creative', storage.creativeData.category);
+  const remainingToResume = wasInterrupted
+    ? Math.max(0, storage.creativeData.studentCount - storage.creativeResults.length)
+    : 0;
 
-  const generateCreative = async () => {
+  const runCreativeGeneration = async (resume: boolean) => {
     if (!storage.gradeLevel) return;
     const { category, creativeMode, selectedEvents, sentencesPerStudent, customInput } =
       storage.creativeData;
@@ -35,7 +51,7 @@ export function useCreativeActions(params: {
       if (creativeMode === 'option1' && selectedEvents.length !== sentencesPerStudent) {
         setToast({
           type: 'error',
-          message: `고정 배정 모드: 학생당 ${sentencesPerStudent}문장이므로 정확히 ${sentencesPerStudent}개 활동을 선택해주세요.`,
+          message: `동일 활동 적용: 학생당 ${sentencesPerStudent}문장이므로 정확히 ${sentencesPerStudent}개 활동을 선택해주세요.`,
         });
         return;
       }
@@ -48,27 +64,47 @@ export function useCreativeActions(params: {
       return;
     }
 
+    const signal = startAbortable();
     setIsGenerating(true);
     setToast(null);
-    storage.setCreativeResults([]);
+    if (!resume) {
+      storage.setCreativeResults([]);
+      setWasInterrupted(false);
+    }
+
     try {
       const { results } = await generateCreativeBatch({
-        config,
+        config: { ...config, signal },
         gradeLevel: storage.gradeLevel,
+        writingStyle: storage.writingStyle,
         data: storage.creativeData,
         transferList,
-        onProgress: (label, current, total) => setProgress({ active: true, label, current, total }),
+        existingResults: resume ? storage.creativeResults : [],
+        onProgress: (label, current, total, streamPreview) =>
+          setProgress({ active: true, label, current, total, streamPreview }),
+        onPartialResults: (partial) => {
+          storage.setCreativeResults(partial);
+          setWorkspace('creative');
+          setSubStep((p) => ({ ...p, creative: 'result' }));
+        },
       });
       storage.setCreativeResults(results);
+      setWasInterrupted(false);
       setWorkspace('creative');
       setSubStep((p) => ({ ...p, creative: 'result' }));
       setToast({ type: 'success', message: `${category} ${results.length}명 문장이 생성되었습니다.` });
     } catch (err) {
+      setWasInterrupted(true);
       setToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : '창의체험 문장 생성 오류',
+        type: isAbortError(err) ? 'info' : 'error',
+        message: isAbortError(err)
+          ? '생성이 중단되었습니다. 완료된 기록은 유지되며 이어서 생성할 수 있습니다.'
+          : err instanceof Error
+            ? err.message
+            : '창의체험 문장 생성 오류',
       });
     } finally {
+      clearAbort();
       setIsGenerating(false);
       setProgress({ active: false, label: '', current: 0, total: 0 });
     }
@@ -83,6 +119,7 @@ export function useCreativeActions(params: {
         storage.gradeLevel,
         storage.creativeData,
         count,
+        storage.writingStyle,
       );
       storage.setCreativeResults((prev) => [...prev, ...list]);
       setToast({ type: 'success', message: `${list.length}개의 문장이 추가되었습니다.` });
@@ -101,7 +138,12 @@ export function useCreativeActions(params: {
       prev.map((item) => (item.id === id ? { ...item, isLoading: true } : item)),
     );
     try {
-      const fixed = await regenerateCreativeItem(config, storage.gradeLevel, target.text);
+      const fixed = await regenerateCreativeItem(
+        config,
+        storage.gradeLevel,
+        target.text,
+        storage.writingStyle,
+      );
       storage.setCreativeResults((prev) =>
         prev.map((item) => (item.id === id ? { ...item, text: fixed, isLoading: false } : item)),
       );
@@ -134,13 +176,15 @@ export function useCreativeActions(params: {
       });
       return next;
     });
-    setToast({ type: 'success', message: '최종 저장소에 문장이 합쳐졌습니다.' });
+    setToast({ type: 'success', message: '통합 보관함에 활동 기록이 합쳐졌습니다.' });
   };
 
   return {
     byteLimit,
     isGenerating,
-    generateCreative,
+    remainingToResume,
+    generateCreative: () => runCreativeGeneration(false),
+    resumeCreative: () => runCreativeGeneration(true),
     addMoreCreative,
     regenerateCreative,
     mergeCreativeToTemp,

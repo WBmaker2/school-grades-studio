@@ -8,30 +8,30 @@
 :root {
   color-scheme: light dark;
 
-  --bg-canvas-light: #f4f7fb;
-  --bg-canvas-dark: #0b1120;
-  --bg-surface-light: rgba(255, 255, 255, 0.92);
-  --bg-surface-dark: rgba(15, 23, 42, 0.92);
+  --bg-canvas-light: #f3f6fa;
+  --bg-canvas-dark: #090e1a;
+  --bg-surface-light: rgba(255, 255, 255, 0.94);
+  --bg-surface-dark: rgba(15, 23, 42, 0.94);
   --bg-card-light: #ffffff;
-  --bg-card-dark: #162033;
+  --bg-card-dark: #151f32;
   --bg-subtle-light: #f8fafc;
-  --bg-subtle-dark: #111a2c;
-  --bg-muted-light: #f1f5f9;
-  --bg-muted-dark: #1e293b;
+  --bg-subtle-dark: #0f172a;
+  --bg-muted-light: #eef2f6;
+  --bg-muted-dark: #1d283d;
   --bg-input-light: #ffffff;
-  --bg-input-dark: #0d1526;
+  --bg-input-dark: #0b1222;
 
   --text-main-light: #0f172a;
-  --text-main-dark: #f8fafc;
+  --text-main-dark: #f1f5f9;
   --text-body-light: #334155;
   --text-body-dark: #cbd5e1;
   --text-muted-light: #64748b;
   --text-muted-dark: #94a3b8;
 
   --border-main-light: #e2e8f0;
-  --border-main-dark: #293548;
+  --border-main-dark: #243045;
   --border-strong-light: #cbd5e1;
-  --border-strong-dark: #3b4b63;
+  --border-strong-dark: #35455f;
 
   --header-bg-light: rgba(255, 255, 255, 0.88);
   --header-bg-dark: rgba(11, 17, 32, 0.9);
@@ -239,4 +239,35 @@ dialog::backdrop {
 /* Split-screen container query support */
 .studio-workspace-container {
   container-type: inline-size;
+}
+
+/* Inline NEIS forbidden/warning highlights */
+.neis-mark-error {
+  background-color: rgba(244, 63, 94, 0.16);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 2px;
+  text-decoration: underline wavy #e11d48;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.neis-mark-warn {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 2px;
+  text-decoration: underline wavy #d97706;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+html.dark .neis-mark-error {
+  background-color: rgba(244, 63, 94, 0.28);
+  text-decoration-color: #fb7185;
+}
+
+html.dark .neis-mark-warn {
+  background-color: rgba(245, 158, 11, 0.26);
+  text-decoration-color: #fbbf24;
 }

@@ -1,6 +1,7 @@
 import { Check, Copy, Download, FileSpreadsheet, Loader2, Zap } from 'lucide-react';
 import type { SimilarSentenceData, SimpleResultItem } from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
 
 interface SimilarSentenceViewProps {
@@ -123,9 +124,10 @@ export function SimilarSentenceView({
                 <span className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5">
                   {i + 1}.
                 </span>
-                <p className="flex-grow text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
-                  {r.text}
-                </p>
+                <HighlightedNeisText
+                  text={r.text}
+                  className="flex-grow text-sm text-slate-800 dark:text-slate-100 leading-relaxed"
+                />
                 <button
                   type="button"
                   onClick={() => onCopy(r.text, copyKey)}

@@ -1,12 +1,19 @@
 import { useCallback, useState } from 'react';
-import type { GeminiRequestConfig } from '../services/geminiClient';
+import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
 import {
   generateCumulativeList,
   generateSimilarBatch,
   runNeisAuditFix,
 } from '../services/toolsGenerator';
-import type { AuditFixMode, GenerationProgress, NeisWarning, ToastMessage } from '../types/neis';
+import type {
+  AuditFixMode,
+  DuplicateInfo,
+  GenerationProgress,
+  NeisWarning,
+  ToastMessage,
+} from '../types/neis';
 import { downloadAsExcel, downloadTextAsHWP, type ExportableRow } from '../utils/exportFiles';
+import { checkNeisWarnings, getNeisByteLength } from '../utils/neis';
 import { copyToClipboard } from '../utils/text';
 import type { useWorkspaceStorage } from './useWorkspaceStorage';
 
@@ -15,12 +22,15 @@ type StorageApi = ReturnType<typeof useWorkspaceStorage>;
 export function useToolsActions(params: {
   storage: StorageApi;
   config: GeminiRequestConfig;
+  startAbortable: () => AbortSignal;
+  clearAbort: () => void;
   setProgress: (p: GenerationProgress) => void;
   setToast: (msg: ToastMessage | null) => void;
 }) {
-  const { storage, config, setProgress, setToast } = params;
+  const { storage, config, startAbortable, clearAbort, setProgress, setToast } = params;
 
   const [busyAuditId, setBusyAuditId] = useState<string | null>(null);
+  const [isFixingBatch, setIsFixingBatch] = useState(false);
   const [isGeneratingSimilar, setIsGeneratingSimilar] = useState(false);
   const [isGeneratingCumulative, setIsGeneratingCumulative] = useState(false);
 
@@ -53,8 +63,8 @@ export function useToolsActions(params: {
   );
 
   const handleExportHwp = useCallback(
-    (title: string, content: string | Array<string | { text: string }>) => {
-      const res = downloadTextAsHWP(title, content);
+    async (title: string, content: string | Array<string | ExportableRow>, byteLimit = 1500) => {
+      const res = await downloadTextAsHWP(title, content, byteLimit);
       setToast({ type: res.ok ? 'success' : 'error', message: res.message });
     },
     [setToast],
@@ -98,26 +108,104 @@ export function useToolsActions(params: {
     [config, storage.gradeLevel, setToast],
   );
 
+  /**
+   * 경고가 있는 문장만 추려 순차 일괄 보정(바이트 초과 -> 유의어 -> 중복 순)
+   */
+  const handleBatchAuditFix = useCallback(
+    async <T extends { id: string | number; text: string; isBlank?: boolean }>(
+      items: T[],
+      byteLimit: number,
+      duplicates: Record<string | number, DuplicateInfo>,
+      onApplyOne: (id: string | number, fixed: string) => void,
+    ) => {
+      if (!storage.gradeLevel) return;
+      const targets = items.filter((it) => {
+        if (it.isBlank || !it.text.trim()) return false;
+        return (
+          getNeisByteLength(it.text) > byteLimit ||
+          checkNeisWarnings(it.text).length > 0 ||
+          Boolean(duplicates[it.id])
+        );
+      });
+      if (targets.length === 0) {
+        setToast({ type: 'info', message: '보정이 필요한 문장이 없습니다.' });
+        return;
+      }
+
+      const signal = startAbortable();
+      setIsFixingBatch(true);
+      setProgress({ active: true, label: '검수 문장 일괄 보정 중...', current: 0, total: targets.length });
+      let fixedCount = 0;
+
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i];
+          const isOver = getNeisByteLength(item.text) > byteLimit;
+          const warns = checkNeisWarnings(item.text);
+          const mode: AuditFixMode = isOver ? 'shorten' : warns.length > 0 ? 'sanitize' : 'dedup';
+          const fixed = await runNeisAuditFix({
+            config: { ...config, signal },
+            gradeLevel: storage.gradeLevel,
+            text: item.text,
+            mode,
+            byteLimit,
+            warnings: warns,
+          });
+          onApplyOne(item.id, fixed);
+          fixedCount++;
+          setProgress({
+            active: true,
+            label: `검수 문장 일괄 보정 중... (${fixedCount}/${targets.length})`,
+            current: fixedCount,
+            total: targets.length,
+          });
+        }
+        setToast({ type: 'success', message: `문제 문장 ${fixedCount}건을 일괄 보정했습니다.` });
+      } catch (err) {
+        setToast({
+          type: isAbortError(err) ? 'info' : 'error',
+          message: isAbortError(err)
+            ? `일괄 보정이 중단되었습니다. (${fixedCount}건 반영 완료)`
+            : err instanceof Error
+              ? err.message
+              : '일괄 보정 중 오류가 발생했습니다.',
+        });
+      } finally {
+        clearAbort();
+        setIsFixingBatch(false);
+        setProgress({ active: false, label: '', current: 0, total: 0 });
+      }
+    },
+    [config, storage.gradeLevel, startAbortable, clearAbort, setProgress, setToast],
+  );
+
   const generateSimilar = async () => {
     if (!storage.gradeLevel) return;
     if (!storage.similarSentenceData.inputSentence.trim()) {
-      setToast({ type: 'error', message: '변환할 원본 문장을 입력해주세요.' });
+      setToast({ type: 'error', message: '변환할 기준 문장을 입력해주세요.' });
       return;
     }
+    const signal = startAbortable();
     setIsGeneratingSimilar(true);
     storage.setSimilarSentenceResults([]);
     try {
       const results = await generateSimilarBatch({
-        config,
+        config: { ...config, signal },
         gradeLevel: storage.gradeLevel,
+        writingStyle: storage.writingStyle,
         inputSentence: storage.similarSentenceData.inputSentence,
         count: storage.similarSentenceData.count,
-        onProgress: (label, current, total) => setProgress({ active: true, label, current, total }),
+        onProgress: (label, current, total, streamPreview) =>
+          setProgress({ active: true, label, current, total, streamPreview }),
       });
       storage.setSimilarSentenceResults(results);
     } catch (err) {
-      setToast({ type: 'error', message: err instanceof Error ? err.message : '유사 문장 생성 실패' });
+      setToast({
+        type: isAbortError(err) ? 'info' : 'error',
+        message: err instanceof Error ? err.message : '유사 문장 생성 실패',
+      });
     } finally {
+      clearAbort();
       setIsGeneratingSimilar(false);
       setProgress({ active: false, label: '', current: 0, total: 0 });
     }
@@ -135,6 +223,7 @@ export function useToolsActions(params: {
         config,
         storage.cumulativeData.inputRecords,
         storage.cumulativeData.countPerSentence,
+        storage.writingStyle,
       );
       storage.setCumulativeResults(results);
     } catch (err) {
@@ -146,12 +235,14 @@ export function useToolsActions(params: {
 
   return {
     busyAuditId,
+    isFixingBatch,
     isGeneratingSimilar,
     isGeneratingCumulative,
     handleCopy,
     handleExportExcel,
     handleExportHwp,
     handleAuditFix,
+    handleBatchAuditFix,
     generateSimilar,
     generateCumulative,
   };

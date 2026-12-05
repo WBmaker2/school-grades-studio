@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { CURRICULUM_STANDARDS } from '../data/curriculum';
-import type { GeminiRequestConfig } from '../services/geminiClient';
+import { loadCurriculumForGrade } from '../data/curriculum/loader';
+import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
 import {
   generateAdditionalSubject,
   generateSubjectBatch,
   regenerateSubjectItem,
+  type SubjectResumeCursor,
 } from '../services/subjectGenerator';
 import type { SubStepState, WorkspaceId } from '../types/domain';
 import type { GenerationProgress, ToastMessage, UploadPreviewState } from '../types/neis';
@@ -33,30 +34,41 @@ export function useSubjectActions(params: {
   storage: StorageApi;
   config: GeminiRequestConfig;
   transferList: number[];
+  startAbortable: () => AbortSignal;
+  clearAbort: () => void;
   setProgress: (p: GenerationProgress) => void;
   setWorkspace: (w: WorkspaceId) => void;
   setSubStep: React.Dispatch<React.SetStateAction<SubStepState>>;
   setToast: (msg: ToastMessage | null) => void;
 }) {
-  const { storage, config, transferList, setProgress, setWorkspace, setSubStep, setToast } = params;
+  const {
+    storage,
+    config,
+    transferList,
+    startAbortable,
+    clearAbort,
+    setProgress,
+    setWorkspace,
+    setSubStep,
+    setToast,
+  } = params;
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [isParsingFile, setIsParsingFile] = useState(false);
   const [uploadPreview, setUploadPreview] = useState<UploadPreviewState | null>(null);
   const [randomItemCount, setRandomItemCount] = useState(0);
+  const [resumeCursor, setResumeCursor] = useState<SubjectResumeCursor | null>(null);
 
   const levelDef = useMemo(
     () => buildLevelDef(storage.levelMode, storage.levelNames),
     [storage.levelMode, storage.levelNames],
   );
-
   const levelDuplicated = useMemo(
     () =>
       new Set(levelDef.ids.map((id) => normalizeCell(levelDef.labels[id]))).size !==
       levelDef.ids.length,
     [levelDef],
   );
-
   const randomPick =
     storage.subjectData.items.length >= 3
       ? Math.min(randomItemCount, storage.subjectData.items.length - 1)
@@ -73,7 +85,8 @@ export function useSubjectActions(params: {
           `개인정보(${personal.join(' · ')})가 포함되어 업로드할 수 없습니다. 학생 이름·학교명·연락처를 삭제한 뒤 다시 시도해주세요.`,
         );
       }
-      const analysis = analyzeEvalTables(tables, CURRICULUM_STANDARDS[storage.gradeLevel], levelDef);
+      const curriculum = await loadCurriculumForGrade(storage.gradeLevel);
+      const analysis = analyzeEvalTables(tables, curriculum, levelDef);
       if (!analysis.ratingCols.length && !analysis.standards.length && !analysis.topics.length) {
         throw new Error(
           `성취기준 코드나 수준(${levelDef.ids.map((id) => levelDef.labels[id]).join('/')}) 정보를 찾지 못했습니다.`,
@@ -148,7 +161,7 @@ export function useSubjectActions(params: {
     setToast({ type: 'success', message: '평가표 내용이 해당 항목에 적용되었습니다.' });
   };
 
-  const generateSubject = async () => {
+  const runSubjectGeneration = async (useResume: boolean) => {
     if (!storage.gradeLevel) return;
     const activeItems = storage.subjectData.items.filter(evalItemHasContent);
     if (activeItems.length === 0) {
@@ -165,29 +178,51 @@ export function useSubjectActions(params: {
       return;
     }
 
+    const signal = startAbortable();
     setIsGenerating(true);
     setToast(null);
-    storage.setSubjectResults([]);
+    if (!useResume) {
+      storage.setSubjectResults([]);
+      setResumeCursor(null);
+    }
+
+    let latestCursor: SubjectResumeCursor | null = useResume ? resumeCursor : null;
     try {
       const combined = await generateSubjectBatch({
-        config,
+        config: { ...config, signal },
         gradeLevel: storage.gradeLevel,
+        writingStyle: storage.writingStyle,
         items: storage.subjectData.items,
         levelDef,
         transferList,
         randomPick,
-        onProgress: (label, current, total) => setProgress({ active: true, label, current, total }),
+        resumeCursor: useResume ? resumeCursor : null,
+        onProgress: (label, current, total, streamPreview) =>
+          setProgress({ active: true, label, current, total, streamPreview }),
+        onPartialResults: (partial, cursor) => {
+          storage.setSubjectResults(partial);
+          latestCursor = cursor;
+          setWorkspace('subject');
+          setSubStep((p) => ({ ...p, subject: 'result' }));
+        },
       });
       storage.setSubjectResults(combined);
+      setResumeCursor(null);
       setWorkspace('subject');
       setSubStep((p) => ({ ...p, subject: 'result' }));
       setToast({ type: 'success', message: `교과평가 문장 ${combined.length}건을 학생별로 정리했습니다.` });
     } catch (err) {
+      if (latestCursor) setResumeCursor(latestCursor);
       setToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : '교과평가 문장 생성에 실패했습니다.',
+        type: isAbortError(err) ? 'info' : 'error',
+        message: isAbortError(err)
+          ? '생성이 중단되었습니다. 완료된 문장은 유지되며 이어서 생성할 수 있습니다.'
+          : err instanceof Error
+            ? err.message
+            : '교과평가 문장 생성에 실패했습니다.',
       });
     } finally {
+      clearAbort();
       setIsGenerating(false);
       setProgress({ active: false, label: '', current: 0, total: 0 });
     }
@@ -202,6 +237,7 @@ export function useSubjectActions(params: {
         storage.gradeLevel,
         storage.subjectData.items,
         count,
+        storage.writingStyle,
       );
       storage.setSubjectResults((prev) => [...prev, ...list]);
       setToast({ type: 'success', message: `${list.length}개의 문장이 추가되었습니다.` });
@@ -223,7 +259,12 @@ export function useSubjectActions(params: {
       prev.map((item) => (item.id === id ? { ...item, isLoading: true } : item)),
     );
     try {
-      const fixed = await regenerateSubjectItem(config, storage.gradeLevel, target.text);
+      const fixed = await regenerateSubjectItem(
+        config,
+        storage.gradeLevel,
+        target.text,
+        storage.writingStyle,
+      );
       storage.setSubjectResults((prev) =>
         prev.map((item) => (item.id === id ? { ...item, text: fixed, isLoading: false } : item)),
       );
@@ -275,7 +316,7 @@ export function useSubjectActions(params: {
       });
       return next;
     });
-    setToast({ type: 'success', message: '학생별 문장이 최종 저장소에 하나로 합쳐졌습니다.' });
+    setToast({ type: 'success', message: '학생별 문장이 통합 보관함에 하나로 합쳐졌습니다.' });
   };
 
   return {
@@ -285,11 +326,13 @@ export function useSubjectActions(params: {
     setRandomItemCount,
     isGenerating,
     isParsingFile,
+    canResume: Boolean(resumeCursor),
     uploadPreview,
     setUploadPreview,
     handleUploadEvalFile,
     applyUploadPreview,
-    generateSubject,
+    generateSubject: () => runSubjectGeneration(false),
+    resumeSubject: () => runSubjectGeneration(true),
     addMoreSubject,
     regenerateSubject,
     mergeSubjectToTemp,

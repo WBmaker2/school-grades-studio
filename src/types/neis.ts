@@ -27,6 +27,13 @@ export interface GenerationProgress {
   label: string;
   current: number;
   total: number;
+  streamPreview?: string;
+}
+
+export interface SessionStats {
+  totalCalls: number;
+  byModel: Record<string, number>;
+  fallbackCount: number;
 }
 
 export interface ToastMessage {

@@ -2,12 +2,10 @@ import { useMemo, useState } from 'react';
 import {
   ArrowDownCircle,
   Check,
-  ClipboardCheck,
   Copy,
-  Download,
   Edit3,
-  FileSpreadsheet,
   Loader2,
+  Play,
   PlusCircle,
   RefreshCw,
   Save,
@@ -16,8 +14,11 @@ import {
 import type { SubjectResultItem } from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
 import { levelTone } from '../../../utils/evalLevels';
+import { checkNeisWarnings, getNeisByteLength } from '../../../utils/neis';
+import { BatchAuditBar } from '../../common/BatchAuditBar';
+import { FinalStoragePane } from '../../common/FinalStoragePane';
+import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
-import { QuickCopyList } from '../../common/QuickCopyList';
 
 interface SubjectResultViewProps {
   subjectResults: SubjectResultItem[];
@@ -27,6 +28,10 @@ interface SubjectResultViewProps {
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
   isGenerating: boolean;
+  isFixingBatch: boolean;
+  canResume: boolean;
+  onResumeGenerate: () => void;
+  onBatchFix: () => void;
   onAddMore: (count: number) => void;
   onResetCopied: () => void;
   onMergeToTemp: () => void;
@@ -57,6 +62,10 @@ export function SubjectResultView({
   copiedIds,
   busyAuditId,
   isGenerating,
+  isFixingBatch,
+  canResume,
+  onResumeGenerate,
+  onBatchFix,
   onAddMore,
   onResetCopied,
   onMergeToTemp,
@@ -73,12 +82,24 @@ export function SubjectResultView({
   onExportHwp,
 }: SubjectResultViewProps) {
   const [additionalCount, setAdditionalCount] = useState(1);
-  const [quickCopyMode, setQuickCopyMode] = useState(false);
+  const [onlyIssues, setOnlyIssues] = useState(false);
+
+  const visibleResults = useMemo(() => {
+    if (!onlyIssues) return subjectResults;
+    return subjectResults.filter((r) => {
+      if (r.isBlank) return false;
+      return (
+        getNeisByteLength(r.text) > 1500 ||
+        checkNeisWarnings(r.text).length > 0 ||
+        Boolean(subjectDuplicates[r.id])
+      );
+    });
+  }, [subjectResults, onlyIssues, subjectDuplicates]);
 
   const groups = useMemo(() => {
     const out: Array<{ key: string; position: number | null; items: SubjectResultItem[] }> = [];
     const map = new Map<number, { key: string; position: number; items: SubjectResultItem[] }>();
-    subjectResults.forEach((r) => {
+    visibleResults.forEach((r) => {
       if (r.position === undefined || r.position === null) {
         out.push({ key: `x_${r.id}`, position: null, items: [r] });
       } else {
@@ -91,7 +112,7 @@ export function SubjectResultView({
       }
     });
     return out;
-  }, [subjectResults]);
+  }, [visibleResults]);
 
   const hasMultipleItems = useMemo(
     () =>
@@ -101,37 +122,55 @@ export function SubjectResultView({
     [subjectResults],
   );
 
-  const dupCount = Object.keys(subjectDuplicates).length;
-
   return (
     <div className="space-y-4">
+      {canResume && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-amber-800 dark:text-amber-200">
+            이전 대량 생성이 중단되었습니다. 완료된 문장은 유지되어 있으며 남은 구간만 이어서 생성할 수 있습니다.
+          </span>
+          <button
+            type="button"
+            onClick={onResumeGenerate}
+            disabled={isGenerating}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            <Play size={12} />
+            <span>이어서 생성하기</span>
+          </button>
+        </div>
+      )}
+
+      <BatchAuditBar
+        items={subjectResults}
+        byteLimit={1500}
+        duplicates={subjectDuplicates}
+        onlyIssues={onlyIssues}
+        isFixingBatch={isFixingBatch}
+        onToggleOnlyIssues={setOnlyIssues}
+        onBatchFix={onBatchFix}
+      />
+
       <div className="flex flex-wrap justify-between items-center gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="surface-subtle flex items-center gap-2 px-3 py-1.5 rounded-xl border">
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={additionalCount}
-              onChange={(e) => setAdditionalCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
-              className="surface-input w-12 text-center border rounded-lg text-xs font-bold p-1"
-            />
-            <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold">개 추가</span>
-            <button
-              type="button"
-              onClick={() => onAddMore(additionalCount)}
-              disabled={isGenerating}
-              className="p-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 rounded-lg cursor-pointer"
-              title="추가 생성"
-            >
-              {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <PlusCircle size={18} />}
-            </button>
-          </div>
-          {dupCount > 0 && (
-            <span className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-200 border border-orange-200 dark:border-orange-800">
-              중복 주의 {dupCount}건 감지
-            </span>
-          )}
+        <div className="surface-subtle flex items-center gap-2 px-3 py-1.5 rounded-xl border">
+          <input
+            type="number"
+            min={1}
+            max={10}
+            value={additionalCount}
+            onChange={(e) => setAdditionalCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+            className="surface-input w-12 text-center border rounded-lg text-xs font-bold p-1"
+          />
+          <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold">개 추가</span>
+          <button
+            type="button"
+            onClick={() => onAddMore(additionalCount)}
+            disabled={isGenerating}
+            className="p-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 rounded-lg cursor-pointer"
+            title="추가 생성"
+          >
+            {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <PlusCircle size={18} />}
+          </button>
         </div>
         <button
           type="button"
@@ -143,7 +182,6 @@ export function SubjectResultView({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        {/* 좌측: 생성된 문장 */}
         <div className="space-y-3">
           <div className="flex justify-between items-center gap-2">
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
@@ -160,7 +198,7 @@ export function SubjectResultView({
           </div>
 
           <div className="surface-subtle space-y-3 max-h-[560px] overflow-y-auto pr-1 p-3.5 rounded-2xl border">
-            {subjectResults.length > 0 ? (
+            {groups.length > 0 ? (
               groups.map((group) => (
                 <div key={group.key} className="surface-card rounded-2xl border shadow-xs p-3.5 space-y-2.5">
                   {group.position !== null && (
@@ -255,9 +293,7 @@ export function SubjectResultView({
                                 </button>
                               </div>
                             </div>
-                            <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
-                              {r.text}
-                            </p>
+                            <HighlightedNeisText text={r.text} />
                             <NeisMetaBar
                               text={r.text}
                               byteLimit={1500}
@@ -292,168 +328,30 @@ export function SubjectResultView({
               ))
             ) : (
               <p className="text-center text-slate-400 py-14 text-sm">
-                평가요소 설정에서 문장을 생성하거나 추가 생성 버튼을 눌러주세요.
+                {onlyIssues
+                  ? '검수가 필요한 문장이 없습니다.'
+                  : '1단계 기준 입력에서 문장을 생성하거나 추가 생성 버튼을 눌러주세요.'}
               </p>
             )}
           </div>
         </div>
 
-        {/* 우측: 최종 저장소 + 나이스 복붙 모드 */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap justify-between items-center gap-2">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
-              2. 학생별 통합 보관함
-            </h3>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setQuickCopyMode((v) => !v)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1 cursor-pointer transition-colors ${
-                  quickCopyMode
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'nav-utility-btn'
-                }`}
-                title="나이스 반화면 입력에 최적화된 원클릭 복사 리스트"
-              >
-                <ClipboardCheck size={13} />
-                <span>나이스 빠른 복사</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClearTemp}
-                className="px-2.5 py-1 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg border border-rose-200 dark:border-rose-800 text-xs font-semibold cursor-pointer"
-              >
-                비우기
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1 bg-emerald-50/40 dark:bg-emerald-950/20 p-3.5 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/60">
-            {tempSubjectResults.length > 0 ? (
-              quickCopyMode ? (
-                <QuickCopyList
-                  items={tempSubjectResults.map((r, idx) => {
-                    const itemKey = String(r.id || `ts_${idx}`);
-                    return {
-                      key: itemKey,
-                      copyKey: `ts_copy_${itemKey}`,
-                      studentNo: r.studentNo ?? idx + 1,
-                      text: r.text,
-                    };
-                  })}
-                  byteLimit={1500}
-                  copiedIds={copiedIds}
-                  accentTone="emerald"
-                  onCopySingle={(t, key) => onCopy(t, key)}
-                  onCopyAll={() =>
-                    onCopy(
-                      tempSubjectResults
-                        .map((r, idx) => `${r.studentNo ?? idx + 1}번\t${r.text}`)
-                        .join('\n'),
-                      'ts_all',
-                    )
-                  }
-                />
-              ) : (
-                tempSubjectResults.map((r, idx) => {
-                  const itemKey = String(r.id || `ts_${idx}`);
-                  const copyKey = `ts_copy_${itemKey}`;
-                  const isCopied = Boolean(copiedIds[copyKey]);
-                  const no = r.studentNo ?? idx + 1;
-                  return (
-                    <div
-                      key={itemKey}
-                      className={`surface-card p-3.5 rounded-xl border shadow-xs flex flex-col ${
-                        isCopied ? 'border-emerald-400 dark:border-emerald-600' : ''
-                      }`}
-                    >
-                      <div className="flex justify-between items-center mb-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                            {no}번
-                          </span>
-                          {isCopied && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-200">
-                              복사 완료
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => onCopy(r.text, copyKey)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
-                            isCopied
-                              ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-200'
-                              : 'text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {isCopied ? <Check size={13} /> : <Copy size={13} />}
-                          <span>{isCopied ? '복사됨' : '복사'}</span>
-                        </button>
-                      </div>
-                      <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">
-                        {r.text}
-                      </p>
-                      <NeisMetaBar
-                        text={r.text}
-                        byteLimit={1500}
-                        dupInfo={tempSubjectDuplicates[r.id ?? idx]}
-                        isBusy={busyAuditId === `ts_${idx}`}
-                        onShorten={() =>
-                          onAuditFix(`ts_${idx}`, r.text, 'shorten', (fixed) =>
-                            onUpdateTempText(idx, fixed),
-                          )
-                        }
-                        onSanitize={(warns) =>
-                          onAuditFix(
-                            `ts_${idx}`,
-                            r.text,
-                            'sanitize',
-                            (fixed) => onUpdateTempText(idx, fixed),
-                            { warnings: warns },
-                          )
-                        }
-                        onRewriteDup={() =>
-                          onAuditFix(`ts_${idx}`, r.text, 'dedup', (fixed) =>
-                            onUpdateTempText(idx, fixed),
-                          )
-                        }
-                      />
-                    </div>
-                  );
-                })
-              )
-            ) : (
-              <div className="flex flex-col items-center justify-center text-slate-400 text-sm py-16 space-y-2 text-center">
-                <ArrowDownCircle size={28} className="opacity-40" />
-                <p>
-                  왼쪽에서 &apos;통합 보관함으로 합치기&apos;를 누르면
-                  <br />
-                  학생별 평어가 번호순으로 이어집니다.
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onExportExcel}
-              className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-200 px-4 py-2.5 rounded-xl font-bold flex justify-center items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer"
-            >
-              <FileSpreadsheet size={15} />
-              <span>엑셀(.xlsx) 저장</span>
-            </button>
-            <button
-              type="button"
-              onClick={onExportHwp}
-              className="bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-200 px-4 py-2.5 rounded-xl font-bold flex justify-center items-center gap-1.5 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 text-xs cursor-pointer"
-            >
-              <Download size={15} />
-              <span>HWP 저장</span>
-            </button>
-          </div>
-        </div>
+        <FinalStoragePane
+          items={tempSubjectResults}
+          duplicates={tempSubjectDuplicates}
+          byteLimit={1500}
+          accentTone="emerald"
+          keyPrefix="ts"
+          emptyText={"왼쪽에서 '통합 보관함으로 합치기'를 누르면\n학생별 평어가 번호순으로 이어집니다."}
+          copiedIds={copiedIds}
+          busyAuditId={busyAuditId}
+          onClear={onClearTemp}
+          onCopy={onCopy}
+          onAuditFix={onAuditFix}
+          onUpdateText={onUpdateTempText}
+          onExportExcel={onExportExcel}
+          onExportHwp={onExportHwp}
+        />
       </div>
     </div>
   );

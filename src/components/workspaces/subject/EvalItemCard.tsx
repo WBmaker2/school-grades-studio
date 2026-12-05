@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
-import { BookOpen, Loader2, Search, Trash2, Upload } from 'lucide-react';
-import { CURRICULUM_STANDARDS } from '../../../data/curriculum';
-import type { EvalItem, GradeLevel, LevelDef } from '../../../types/domain';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Loader2, Search, Star, Trash2, Upload } from 'lucide-react';
+import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
+import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
 import { sumLevelCounts } from '../../../utils/evalLevels';
+import { loadFavoriteStandards, saveFavoriteStandards } from '../../../utils/storage';
 
 interface EvalItemCardProps {
   item: EvalItem;
@@ -30,19 +31,36 @@ export function EvalItemCard({
   const fileRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showStandardPicker, setShowStandardPicker] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavoriteStandards());
+  const [curriculum, setCurriculum] = useState<GradeCurriculumMap>({});
 
-  const curriculum = CURRICULUM_STANDARDS[gradeLevel] || {};
+  useEffect(() => {
+    let mounted = true;
+    loadCurriculumForGrade(gradeLevel).then((data) => {
+      if (mounted) setCurriculum(data);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [gradeLevel]);
+
   const subjects = Object.keys(curriculum);
   const currentSubject = subjects.includes(item.subject) ? item.subject : subjects[0] || '국어';
-  const standards = curriculum[currentSubject] || [];
+  const allGradeStandards = useMemo(() => Object.values(curriculum).flat(), [curriculum]);
+  const standards = onlyFavorites
+    ? allGradeStandards.filter((s) => favorites.includes(s.code))
+    : curriculum[currentSubject] || [];
 
   const filteredStandards = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return standards;
-    return standards.filter(
-      (s) => s.code.toLowerCase().includes(q) || s.text.toLowerCase().includes(q),
-    );
-  }, [standards, searchQuery]);
+    const list = q
+      ? standards.filter(
+          (s) => s.code.toLowerCase().includes(q) || s.text.toLowerCase().includes(q),
+        )
+      : standards;
+    return [...list].sort((a, b) => Number(favorites.includes(b.code)) - Number(favorites.includes(a.code)));
+  }, [standards, searchQuery, favorites]);
 
   const selectedLines = useMemo(
     () => item.achievementStandard.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -56,11 +74,18 @@ export function EvalItemCard({
     onChange({ achievementStandard: next.join('\n') });
   };
 
+  const toggleFavorite = (code: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code];
+      saveFavoriteStandards(next);
+      return next;
+    });
+  };
+
   const totalStudents = sumLevelCounts(item.counts, levelDef);
 
   return (
     <div className="surface-card rounded-2xl border p-4 sm:p-5 space-y-4 shadow-xs">
-      {/* 카드 헤더 */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-700/80">
         <div className="flex items-center gap-2">
           <span className="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-extrabold">
@@ -125,13 +150,28 @@ export function EvalItemCard({
         {showStandardPicker && (
           <div className="surface-subtle p-3 rounded-xl border space-y-2.5">
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setOnlyFavorites((v) => !v)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                  onlyFavorites
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-white dark:bg-slate-800 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                }`}
+              >
+                <Star size={12} fill={onlyFavorites ? 'currentColor' : 'none'} />
+                <span>즐겨찾기 ({favorites.length})</span>
+              </button>
               {subjects.map((subj) => (
                 <button
                   key={subj}
                   type="button"
-                  onClick={() => onChange({ subject: subj })}
+                  onClick={() => {
+                    setOnlyFavorites(false);
+                    onChange({ subject: subj });
+                  }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    currentSubject === subj
+                    !onlyFavorites && currentSubject === subj
                       ? 'bg-indigo-600 text-white'
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
@@ -154,10 +194,11 @@ export function EvalItemCard({
               {filteredStandards.map((s) => {
                 const line = `[${s.code}] ${s.text}`;
                 const checked = selectedLines.includes(line);
+                const isFav = favorites.includes(s.code);
                 return (
-                  <label
+                  <div
                     key={s.code}
-                    className={`flex items-start gap-2 p-2 rounded-lg text-xs cursor-pointer border transition-colors ${
+                    className={`flex items-start gap-2 p-2 rounded-lg text-xs border transition-colors ${
                       checked
                         ? 'bg-indigo-50 border-indigo-300 text-indigo-900 dark:bg-indigo-950/60 dark:border-indigo-700 dark:text-indigo-100'
                         : 'bg-white dark:bg-slate-800/80 border-slate-200/70 dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -169,15 +210,31 @@ export function EvalItemCard({
                       onChange={() => toggleStandard(line)}
                       className="mt-0.5 accent-indigo-600 cursor-pointer"
                     />
-                    <span className="leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => toggleStandard(line)}
+                      className="flex-1 text-left leading-snug cursor-pointer"
+                    >
                       <strong className="text-indigo-600 dark:text-indigo-400 mr-1">[{s.code}]</strong>
                       {s.text}
-                    </span>
-                  </label>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(s.code)}
+                      className={`p-0.5 cursor-pointer flex-shrink-0 ${
+                        isFav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
+                      }`}
+                      title={isFav ? '즐겨찾기 해제' : '즐겨찾기 등록'}
+                    >
+                      <Star size={13} fill={isFav ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
                 );
               })}
               {filteredStandards.length === 0 && (
-                <p className="text-center text-xs text-slate-400 py-4">검색 결과가 없습니다.</p>
+                <p className="text-center text-xs text-slate-400 py-4">
+                  {onlyFavorites ? '즐겨찾기한 성취기준이 없습니다. 별(★)을 눌러 등록하세요.' : '검색 결과가 없습니다.'}
+                </p>
               )}
             </div>
           </div>

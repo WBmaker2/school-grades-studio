@@ -1,5 +1,11 @@
-import type { CumulativeData, SimilarSentenceData, SimpleResultItem } from '../../../types/domain';
+import type {
+  CumulativeData,
+  SimilarSentenceData,
+  SimpleResultItem,
+  WritingStyleConfig,
+} from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
 import { CumulativeRecordView } from './CumulativeRecordView';
 import { SimilarSentenceView } from './SimilarSentenceView';
@@ -7,6 +13,8 @@ import { SimilarSentenceView } from './SimilarSentenceView';
 interface ToolsWorkspaceProps {
   step: 'similar' | 'cumulative';
   onStepChange: (step: 'similar' | 'cumulative') => void;
+  writingStyle: WritingStyleConfig;
+  onChangeWritingStyle: (next: WritingStyleConfig) => void;
   similarData: SimilarSentenceData;
   similarResults: SimpleResultItem[];
   similarDuplicates: Record<string | number, DuplicateInfo>;
@@ -59,6 +67,8 @@ export function ToolsWorkspace(props: ToolsWorkspaceProps) {
           ]}
         />
       </div>
+
+      <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
 
       {step === 'similar' ? (
         <SimilarSentenceView

@@ -1,5 +1,14 @@
-import type { EvalItem, GradeLevel, LevelDef, LevelMode, SubjectData, SubjectResultItem } from '../../../types/domain';
+import type {
+  EvalItem,
+  GradeLevel,
+  LevelDef,
+  LevelMode,
+  SubjectData,
+  SubjectResultItem,
+  WritingStyleConfig,
+} from '../../../types/domain';
 import type { AuditFixMode, DuplicateInfo, NeisWarning } from '../../../types/neis';
+import { StylePresetBar } from '../../common/StylePresetBar';
 import { SubStepSwitch } from '../../common/SubStepSwitch';
 import { SubjectResultView } from './SubjectResultView';
 import { SubjectSetupView } from './SubjectSetupView';
@@ -8,6 +17,8 @@ interface SubjectWorkspaceProps {
   step: 'setup' | 'result';
   onStepChange: (step: 'setup' | 'result') => void;
   gradeLevel: GradeLevel;
+  writingStyle: WritingStyleConfig;
+  onChangeWritingStyle: (next: WritingStyleConfig) => void;
   subjectData: SubjectData;
   subjectResults: SubjectResultItem[];
   tempSubjectResults: SubjectResultItem[];
@@ -22,6 +33,8 @@ interface SubjectWorkspaceProps {
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
   isGenerating: boolean;
+  isFixingBatch: boolean;
+  canResume: boolean;
   isParsingFile: boolean;
   onLevelModeChange: (mode: LevelMode) => void;
   onLevelNameChange: (id: string, value: string) => void;
@@ -32,6 +45,8 @@ interface SubjectWorkspaceProps {
   onRandomPickChange: (count: number) => void;
   onTransferNumbersChange: (val: string) => void;
   onGenerate: () => void;
+  onResumeGenerate: () => void;
+  onBatchFix: () => void;
   onAddMore: (count: number) => void;
   onResetCopied: () => void;
   onMergeToTemp: () => void;
@@ -83,6 +98,10 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
         />
       </div>
 
+      {step === 'setup' && (
+        <StylePresetBar style={props.writingStyle} onChange={props.onChangeWritingStyle} />
+      )}
+
       {step === 'setup' ? (
         <SubjectSetupView
           gradeLevel={props.gradeLevel}
@@ -114,6 +133,10 @@ export function SubjectWorkspace(props: SubjectWorkspaceProps) {
           copiedIds={props.copiedIds}
           busyAuditId={props.busyAuditId}
           isGenerating={props.isGenerating}
+          isFixingBatch={props.isFixingBatch}
+          canResume={props.canResume}
+          onResumeGenerate={props.onResumeGenerate}
+          onBatchFix={props.onBatchFix}
           onAddMore={props.onAddMore}
           onResetCopied={props.onResetCopied}
           onMergeToTemp={props.onMergeToTemp}

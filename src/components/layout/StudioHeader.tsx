@@ -11,7 +11,8 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import type { GradeLevel, WorkspaceId } from '../../types/domain';
+import type { GradeLevel, ProjectSlotMeta, WorkspaceId } from '../../types/domain';
+import { ProjectSlotSwitcher } from '../common/ProjectSlotSwitcher';
 import { VibehongLogo } from '../common/VibehongLogo';
 
 interface StudioHeaderProps {
@@ -19,6 +20,13 @@ interface StudioHeaderProps {
   workspace: WorkspaceId;
   onWorkspaceChange: (id: WorkspaceId) => void;
   onResetGrade: () => void;
+  projectSlots: ProjectSlotMeta[];
+  activeSlotId: string;
+  onSelectSlot: (id: string) => void;
+  onCreateSlot: (name: string) => void;
+  onRenameSlot: (id: string, name: string) => void;
+  onDuplicateSlot: (id: string) => void;
+  onDeleteSlot: (id: string) => void;
   counts: Record<WorkspaceId, number>;
   darkMode: boolean;
   onToggleDarkMode: () => void;
@@ -72,6 +80,13 @@ export function StudioHeader({
   workspace,
   onWorkspaceChange,
   onResetGrade,
+  projectSlots,
+  activeSlotId,
+  onSelectSlot,
+  onCreateSlot,
+  onRenameSlot,
+  onDuplicateSlot,
+  onDeleteSlot,
   counts,
   darkMode,
   onToggleDarkMode,
@@ -114,6 +129,15 @@ export function StudioHeader({
                 <GraduationCap size={13} />
                 <span>{gradeLevel}학년</span>
               </button>
+              <ProjectSlotSwitcher
+                slots={projectSlots}
+                activeSlotId={activeSlotId}
+                onSelect={onSelectSlot}
+                onCreate={onCreateSlot}
+                onRename={onRenameSlot}
+                onDuplicate={onDuplicateSlot}
+                onDelete={onDeleteSlot}
+              />
               {lastSavedAt && (
                 <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-400 whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

@@ -10,7 +10,10 @@ export interface GeminiStructuredResponse {
 export interface GeminiRequestConfig {
   apiKey: string;
   model: string;
+  signal?: AbortSignal;
+  onStreamDelta?: (previewText: string) => void;
   onFallback?: (fromModel: string, toModel: string) => void;
+  onModelUsage?: (model: string, wasFallback: boolean) => void;
 }
 
 const STRUCTURED_SCHEMA = {
@@ -21,14 +24,15 @@ const STRUCTURED_SCHEMA = {
   },
 };
 
-/**
- * 모델별 최저 지연 thinking_level 반환
- * - gemini-4-hydrogen / gemini-4-neon은 기본값이 high이므로 low로 낮춰 응답 속도를 대폭 단축
- * - gemini-3.5-flash-lite는 minimal 지원 (Gemini 4 및 3.8 Flash는 minimal 미지원 -> low 사용)
- */
 function getFastThinkingLevel(model: string): 'minimal' | 'low' {
   if (model.includes('flash-lite')) return 'minimal';
   return 'low';
+}
+
+export function isAbortError(err: unknown): boolean {
+  const name = (err as { name?: string } | null)?.name || '';
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return name === 'AbortError' || name === 'RequestAbortedError' || msg.includes('aborted');
 }
 
 export function isQuotaOrRateLimitError(err: unknown): boolean {
@@ -64,10 +68,20 @@ function isAuthError(err: unknown): boolean {
 function isTimeoutError(err: unknown): boolean {
   const name = (err as { name?: string } | null)?.name || '';
   const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
-  return name === 'TimeoutError' || name === 'RequestTimeoutError' || msg.includes('timed out') || msg.includes('timeout');
+  return (
+    name === 'TimeoutError' ||
+    name === 'RequestTimeoutError' ||
+    msg.includes('timed out') ||
+    msg.includes('timeout')
+  );
 }
 
 function formatApiError(err: unknown): Error {
+  if (isAbortError(err)) {
+    const abortErr = new Error('사용자가 생성을 중단했습니다.');
+    abortErr.name = 'AbortError';
+    return abortErr;
+  }
   const msg = err instanceof Error ? err.message : String(err || '알 수 없는 오류');
   if (isTimeoutError(err)) {
     return new Error('응답 시간이 초과되었습니다. 잠시 후 다시 시도하거나 더 빠른 모델을 선택해주세요.');
@@ -79,13 +93,13 @@ function formatApiError(err: unknown): Error {
   }
   if (isAuthError(err)) {
     return new Error(
-      'API 키가 올바르지 않거나 권한이 없습니다. 상단 API 키 설정에서 연결 테스트를 진행해주세요.',
+      'API 키가 올바르지 않거나 권한이 없습니다. 상단 API 설정에서 연결 테스트를 진행해주세요.',
     );
   }
   return new Error(`AI API 오류: ${msg}`);
 }
 
-function parseJsonResponse(rawText: string): GeminiStructuredResponse {
+export function parseJsonResponse(rawText: string): GeminiStructuredResponse {
   let jsonText = rawText.trim();
   if (jsonText.startsWith('```json')) jsonText = jsonText.slice(7);
   else if (jsonText.startsWith('```')) jsonText = jsonText.slice(3);
@@ -116,16 +130,32 @@ function parseJsonResponse(rawText: string): GeminiStructuredResponse {
   throw new Error('AI 응답을 해석하지 못했습니다. 다시 시도해주세요.');
 }
 
+function extractReadablePreview(rawJsonSoFar: string): string {
+  const cleaned = rawJsonSoFar
+    .replace(/[{}\[\]"]/g, ' ')
+    .replace(/\b(list|result)\s*:/g, '')
+    .replace(/\\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length > 88 ? `…${cleaned.slice(-88)}` : cleaned;
+}
+
 async function withRetry<T>(
   fn: () => Promise<T>,
-  options: { retries?: number; delayMs?: number; bailOnQuota?: boolean } = {},
+  options: { retries?: number; delayMs?: number; bailOnQuota?: boolean; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const { retries = 1, delayMs = 800, bailOnQuota = false } = options;
+  const { retries = 1, delayMs = 800, bailOnQuota = false, signal } = options;
+  if (signal?.aborted) {
+    const e = new Error('Aborted');
+    e.name = 'AbortError';
+    throw e;
+  }
   try {
     return await fn();
   } catch (err) {
     if (
       retries <= 0 ||
+      isAbortError(err) ||
       isAuthError(err) ||
       isTimeoutError(err) ||
       (bailOnQuota && isQuotaOrRateLimitError(err))
@@ -133,7 +163,7 @@ async function withRetry<T>(
       throw err;
     }
     await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return withRetry(fn, { retries: retries - 1, delayMs: delayMs * 2, bailOnQuota });
+    return withRetry(fn, { retries: retries - 1, delayMs: delayMs * 2, bailOnQuota, signal });
   }
 }
 
@@ -143,18 +173,54 @@ async function executeStructuredInteraction(
   userQuery: string,
   finalSystemPrompt: string,
   bailOnQuota: boolean,
+  signal?: AbortSignal,
+  onStreamDelta?: (preview: string) => void,
 ): Promise<GeminiStructuredResponse> {
-  const interaction = await withRetry(
-    () =>
-      ai.interactions.create(
+  const rawText = await withRetry(
+    async () => {
+      if (onStreamDelta) {
+        const stream = await ai.interactions.create(
+          {
+            model,
+            input: userQuery,
+            system_instruction: finalSystemPrompt,
+            store: false,
+            stream: true,
+            generation_config: { thinking_level: getFastThinkingLevel(model) },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: STRUCTURED_SCHEMA,
+            },
+          },
+          {
+            retries: { strategy: 'none' },
+            timeout_ms: 45000,
+            fetch_options: signal ? { signal } : undefined,
+          },
+        );
+        let acc = '';
+        for await (const event of stream) {
+          if (signal?.aborted) {
+            const e = new Error('Aborted');
+            e.name = 'AbortError';
+            throw e;
+          }
+          if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
+            acc += event.delta.text ?? '';
+            onStreamDelta(extractReadablePreview(acc));
+          }
+        }
+        return acc.trim();
+      }
+
+      const interaction = await ai.interactions.create(
         {
           model,
           input: userQuery,
           system_instruction: finalSystemPrompt,
           store: false,
-          generation_config: {
-            thinking_level: getFastThinkingLevel(model),
-          },
+          generation_config: { thinking_level: getFastThinkingLevel(model) },
           response_format: {
             type: 'text',
             mime_type: 'application/json',
@@ -162,15 +228,16 @@ async function executeStructuredInteraction(
           },
         },
         {
-          // SDK 내부 장기 재시도(4회/30초) 대신 빠른 폴백과 명시적 타임아웃 적용
           retries: { strategy: 'none' },
           timeout_ms: 45000,
+          fetch_options: signal ? { signal } : undefined,
         },
-      ),
-    { bailOnQuota },
+      );
+      return interaction.output_text?.trim() || '';
+    },
+    { bailOnQuota, signal },
   );
 
-  const rawText = interaction.output_text?.trim();
   if (!rawText) {
     throw new Error('AI 응답이 비어 있습니다. 다시 시도해주세요.');
   }
@@ -184,7 +251,7 @@ export async function callGeminiStructured(
 ): Promise<GeminiStructuredResponse> {
   const trimmedKey = config.apiKey.trim();
   if (!trimmedKey) {
-    throw new Error('Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 키] 버튼에서 키를 입력해주세요.');
+    throw new Error('Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.');
   }
 
   const ai = new GoogleGenAI({ apiKey: trimmedKey });
@@ -192,25 +259,33 @@ export async function callGeminiStructured(
   const canFallback = config.model === PRIMARY_FREE_MODEL_ID;
 
   try {
-    return await executeStructuredInteraction(
+    const res = await executeStructuredInteraction(
       ai,
       config.model,
       userQuery,
       finalSystemPrompt,
       canFallback,
+      config.signal,
+      config.onStreamDelta,
     );
+    config.onModelUsage?.(config.model, false);
+    return res;
   } catch (err) {
-    // gemini-4-hydrogen 한도 초과(429/RESOURCE_EXHAUSTED) 시 gemini-3.8-flash로 즉시 자동 대체
+    if (isAbortError(err)) throw formatApiError(err);
     if (canFallback && isQuotaOrRateLimitError(err)) {
       config.onFallback?.(PRIMARY_FREE_MODEL_ID, FALLBACK_MODEL_ID);
       try {
-        return await executeStructuredInteraction(
+        const fallbackRes = await executeStructuredInteraction(
           ai,
           FALLBACK_MODEL_ID,
           userQuery,
           finalSystemPrompt,
           false,
+          config.signal,
+          config.onStreamDelta,
         );
+        config.onModelUsage?.(FALLBACK_MODEL_ID, true);
+        return fallbackRes;
       } catch (fallbackErr) {
         throw formatApiError(fallbackErr);
       }

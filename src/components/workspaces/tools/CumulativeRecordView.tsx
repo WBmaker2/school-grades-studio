@@ -1,5 +1,6 @@
 import { Check, Copy, Download, FileSpreadsheet, Loader2, Sparkles } from 'lucide-react';
 import type { CumulativeData, SimpleResultItem } from '../../../types/domain';
+import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
 
 interface CumulativeRecordViewProps {
@@ -90,7 +91,7 @@ export function CumulativeRecordView({
               className="px-3 py-1.5 bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60 rounded-xl border border-sky-200 dark:border-sky-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
             >
               <Download size={14} />
-              <span>HWP</span>
+              <span>한글(.hwpx)</span>
             </button>
           </div>
         </div>
@@ -110,9 +111,10 @@ export function CumulativeRecordView({
                     <span className="text-xs font-bold text-violet-600 dark:text-violet-400 mt-0.5 flex-shrink-0">
                       {index + 1}.
                     </span>
-                    <p className="flex-grow text-sm leading-6 text-slate-800 dark:text-slate-100">
-                      {r.text}
-                    </p>
+                    <HighlightedNeisText
+                      text={r.text}
+                      className="flex-grow text-sm leading-6 text-slate-800 dark:text-slate-100"
+                    />
                     <button
                       type="button"
                       onClick={() => onCopy(r.text, copyKey)}

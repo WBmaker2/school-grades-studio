@@ -13,6 +13,7 @@ import { VibehongLogo } from '../common/VibehongLogo';
 
 interface GradeSelectionScreenProps {
   onSelectGrade: (grade: GradeLevel) => void;
+  onStartDemo: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   hasApiKey: boolean;
@@ -27,6 +28,7 @@ const TONE_BADGE: Record<'amber' | 'emerald' | 'indigo', string> = {
 
 export function GradeSelectionScreen({
   onSelectGrade,
+  onStartDemo,
   darkMode,
   onToggleDarkMode,
   hasApiKey,
@@ -69,8 +71,19 @@ export function GradeSelectionScreen({
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
             학년군별 발달 수준과 2022 개정 교육과정 성취기준을 반영하며, 나이스 바이트 계산 ·
-            금지어 검수 · 중복도 자동 감지까지 한 번에 지원합니다.
+            금지어 인라인 검수 · 중복도 자동 감지까지 한 번에 지원합니다.
           </p>
+          <div className="pt-1 flex justify-center">
+            <button
+              type="button"
+              onClick={onStartDemo}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+            >
+              <Sparkles size={14} />
+              <span>API 키 없이 샘플 데이터로 먼저 체험하기</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
