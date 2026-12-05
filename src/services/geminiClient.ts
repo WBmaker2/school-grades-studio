@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { FALLBACK_MODEL_ID, PRIMARY_FREE_MODEL_ID } from '../data/models';
+import { FIXED_MODEL_ID } from '../data/models';
 import { GLOBAL_EVAL_RULES } from '../data/prompts';
 
 export interface GeminiStructuredResponse {
@@ -48,6 +48,7 @@ export function isQuotaOrRateLimitError(err: unknown): boolean {
     msg.includes('resource exhausted') ||
     msg.includes('quota') ||
     msg.includes('rate limit') ||
+    msg.includes('rate_limit') ||
     msg.includes('too many requests')
   );
 }
@@ -85,11 +86,11 @@ function formatApiError(err: unknown): Error {
   }
   const msg = err instanceof Error ? err.message : String(err || '알 수 없는 오류');
   if (isTimeoutError(err)) {
-    return new Error('응답 시간이 초과되었습니다. 잠시 후 다시 시도하거나 더 빠른 모델을 선택해주세요.');
+    return new Error('응답 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.');
   }
   if (isQuotaOrRateLimitError(err)) {
     return new Error(
-      `API 사용량 한도 초과(429)입니다. 잠시 후 다시 시도하거나 대체 모델(${FALLBACK_MODEL_ID})을 선택해주세요.`,
+      `API 사용량 한도 초과(429)입니다. ${FIXED_MODEL_ID} 무료 한도(분당 15회 · 일일 500회)를 초과했으니 잠시 후 다시 시도해주세요.`,
     );
   }
   if (isAuthError(err)) {
@@ -313,43 +314,23 @@ export async function callGeminiStructured(
 
   const ai = new GoogleGenAI({ apiKey: trimmedKey });
   const finalSystemPrompt = `${systemPrompt}\n${GLOBAL_EVAL_RULES}`;
-  const canFallback = config.model === PRIMARY_FREE_MODEL_ID;
+  const activeModel = FIXED_MODEL_ID;
   const timeoutMs = config.timeoutMs ?? 45000;
 
   try {
     const res = await executeStructuredInteraction(
       ai,
-      config.model,
+      activeModel,
       userQuery,
       finalSystemPrompt,
-      canFallback,
+      false,
       config.signal,
       config.onStreamDelta,
       timeoutMs,
     );
-    config.onModelUsage?.(config.model, false);
+    config.onModelUsage?.(activeModel, false);
     return res;
   } catch (err) {
-    if (isAbortError(err)) throw formatApiError(err);
-    if (canFallback && isQuotaOrRateLimitError(err)) {
-      config.onFallback?.(PRIMARY_FREE_MODEL_ID, FALLBACK_MODEL_ID);
-      try {
-        const fallbackRes = await executeStructuredInteraction(
-          ai,
-          FALLBACK_MODEL_ID,
-          userQuery,
-          finalSystemPrompt,
-          false,
-          config.signal,
-          config.onStreamDelta,
-          timeoutMs,
-        );
-        config.onModelUsage?.(FALLBACK_MODEL_ID, true);
-        return fallbackRes;
-      } catch (fallbackErr) {
-        throw formatApiError(fallbackErr);
-      }
-    }
     throw formatApiError(err);
   }
 }
@@ -367,7 +348,7 @@ async function pingModel(ai: GoogleGenAI, model: string): Promise<void> {
     },
     {
       retries: { strategy: 'none' },
-      timeout_ms: 15000,
+      timeout_ms: 25000,
     },
   );
 }
@@ -380,30 +361,17 @@ export async function testGeminiConnection(
     return { ok: false, elapsedMs: 0, message: '테스트할 API 키를 먼저 입력해주세요.' };
   }
 
+  const activeModel = FIXED_MODEL_ID;
   const started = performance.now();
   try {
     const ai = new GoogleGenAI({ apiKey: trimmedKey });
-    try {
-      await pingModel(ai, config.model);
-      const elapsedMs = Math.round(performance.now() - started);
-      return {
-        ok: true,
-        elapsedMs,
-        message: `연결 성공! (${config.model} · ${elapsedMs}ms)`,
-      };
-    } catch (err) {
-      if (config.model === PRIMARY_FREE_MODEL_ID && isQuotaOrRateLimitError(err)) {
-        await pingModel(ai, FALLBACK_MODEL_ID);
-        const elapsedMs = Math.round(performance.now() - started);
-        return {
-          ok: true,
-          elapsedMs,
-          usedFallback: true,
-          message: `${PRIMARY_FREE_MODEL_ID} 한도 초과 감지 → 대체 모델(${FALLBACK_MODEL_ID}) 연결 정상! (${elapsedMs}ms)`,
-        };
-      }
-      throw err;
-    }
+    await pingModel(ai, activeModel);
+    const elapsedMs = Math.round(performance.now() - started);
+    return {
+      ok: true,
+      elapsedMs,
+      message: `연결 성공! (${activeModel} · ${elapsedMs}ms)`,
+    };
   } catch (err) {
     const formatted = formatApiError(err);
     return {

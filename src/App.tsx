@@ -67,12 +67,6 @@ export function App() {
     () => ({
       apiKey,
       model: storage.selectedModel,
-      onFallback: (fromModel: string, toModel: string) => {
-        setToast({
-          type: 'info',
-          message: `${fromModel} 사용량 한도 초과로 대체 모델(${toModel})로 자동 전환해 생성합니다.`,
-        });
-      },
       onModelUsage: recordUsage,
     }),
     [apiKey, storage.selectedModel, recordUsage],
@@ -264,7 +258,6 @@ export function App() {
       <StudioModals
         gradeLevel={storage.gradeLevel}
         apiKey={apiKey}
-        selectedModel={storage.selectedModel}
         config={config}
         levelDef={subjectAct.levelDef}
         copiedIds={storage.copiedIds}
@@ -274,7 +267,6 @@ export function App() {
         uploadPreview={subjectAct.uploadPreview}
         confirmModal={confirmModal}
         onCloseApiKey={() => setShowApiKeyModal(false)}
-        onSelectModel={storage.setSelectedModel}
         onSaveApiKey={handleSaveApiKey}
         onCloseWorkspace={() => setShowWorkspaceModal(false)}
         onExportBackup={() => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, KeyRound, Loader2, ShieldCheck, Wifi, X } from 'lucide-react';
-import { AVAILABLE_MODELS, FALLBACK_MODEL_ID, PRIMARY_FREE_MODEL_ID } from '../../data/models';
+import { AVAILABLE_MODELS, FIXED_MODEL_ID } from '../../data/models';
 import { testGeminiConnection } from '../../services/geminiClient';
 import type { ApiTestStatus } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
@@ -9,19 +9,10 @@ interface ApiKeyModalProps {
   open: boolean;
   onClose: () => void;
   apiKey: string;
-  selectedModel: string;
-  onSelectModel: (model: string) => void;
   onSaveKey: (key: string) => void;
 }
 
-export function ApiKeyModal({
-  open,
-  onClose,
-  apiKey,
-  selectedModel,
-  onSelectModel,
-  onSaveKey,
-}: ApiKeyModalProps) {
+export function ApiKeyModal({ open, onClose, apiKey, onSaveKey }: ApiKeyModalProps) {
   const [draft, setDraft] = useState(apiKey);
   const [testStatus, setTestStatus] = useState<ApiTestStatus>({ state: 'idle', message: '' });
 
@@ -32,12 +23,12 @@ export function ApiKeyModal({
     }
   }, [open, apiKey]);
 
-  const currentModelInfo = AVAILABLE_MODELS.find((m) => m.id === selectedModel);
+  const fixedModelInfo = AVAILABLE_MODELS[0];
 
   const handleTest = async () => {
-    setTestStatus({ state: 'testing', message: `${selectedModel} 모델 연결 확인 중...` });
+    setTestStatus({ state: 'testing', message: `${FIXED_MODEL_ID} 모델 연결 확인 중...` });
     try {
-      const res = await testGeminiConnection({ apiKey: draft || apiKey, model: selectedModel });
+      const res = await testGeminiConnection({ apiKey: draft || apiKey, model: FIXED_MODEL_ID });
       setTestStatus({ state: res.ok ? 'success' : 'error', message: res.message });
     } catch (err) {
       setTestStatus({
@@ -62,10 +53,10 @@ export function ApiKeyModal({
               className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2"
             >
               <KeyRound size={18} className="text-indigo-600 dark:text-indigo-400" />
-              <span>Gemini API 키 · 모델 설정</span>
+              <span>Gemini API 키 설정</span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Google AI Studio 키와 원하는 모델을 선택하고 1초 만에 연결을 검증하세요.
+              Google AI Studio 키를 입력하고 바로 연결을 검증하세요.
             </p>
           </div>
           <button
@@ -109,35 +100,23 @@ export function ApiKeyModal({
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="gemini-model-select" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-            사용할 Gemini 모델
-          </label>
-          <select
-            id="gemini-model-select"
-            value={selectedModel}
-            onChange={(e) => {
-              onSelectModel(e.target.value);
-              setTestStatus({ state: 'idle', message: '' });
-            }}
-            className="surface-input w-full p-2.5 text-sm font-semibold border rounded-xl cursor-pointer"
-          >
-            {AVAILABLE_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-          {currentModelInfo && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {currentModelInfo.description}
-            </p>
-          )}
-          {selectedModel === PRIMARY_FREE_MODEL_ID && (
-            <div className="text-[11px] font-semibold px-3 py-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/70">
-              자동 대체 활성화: 무료 API 사용 중 <strong>{PRIMARY_FREE_MODEL_ID}</strong> 한도 초과(429) 시{' '}
-              <strong>{FALLBACK_MODEL_ID}</strong> 모델로 자동 전환됩니다.
+          <div className="text-xs font-bold text-slate-700 dark:text-slate-200">사용 중인 Gemini 모델</div>
+          <div className="px-3.5 py-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 space-y-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-sm font-bold text-slate-900 dark:text-white">
+                Gemini 3.5 Flash-Lite
+                <span className="ml-1.5 text-xs font-mono font-medium text-slate-500 dark:text-slate-400">
+                  ({FIXED_MODEL_ID})
+                </span>
+              </span>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300">
+                무료 일 500회 · 분당 15회
+              </span>
             </div>
-          )}
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              {fixedModelInfo.description}
+            </p>
+          </div>
         </div>
 
         <div className="space-y-2">

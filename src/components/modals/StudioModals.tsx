@@ -10,7 +10,6 @@ import { WorkspaceModal } from './WorkspaceModal';
 interface StudioModalsProps {
   gradeLevel: GradeLevel | null;
   apiKey: string;
-  selectedModel: string;
   config: GeminiRequestConfig;
   levelDef: LevelDef;
   copiedIds: Record<string, boolean>;
@@ -20,7 +19,6 @@ interface StudioModalsProps {
   uploadPreview: UploadPreviewState | null;
   confirmModal: ConfirmModalState;
   onCloseApiKey: () => void;
-  onSelectModel: (model: string) => void;
   onSaveApiKey: (key: string) => void;
   onCloseWorkspace: () => void;
   onExportBackup: () => void;
@@ -69,8 +67,6 @@ export function StudioModals(props: StudioModalsProps) {
         open={props.showApiKeyModal}
         onClose={props.onCloseApiKey}
         apiKey={props.apiKey}
-        selectedModel={props.selectedModel}
-        onSelectModel={props.onSelectModel}
         onSaveKey={props.onSaveApiKey}
       />
     </>

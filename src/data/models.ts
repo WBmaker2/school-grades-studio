@@ -5,36 +5,20 @@ export interface GeminiModelOption {
   description: string;
 }
 
-/** 구글 제미나이 무료 API 기본 사용 모델 */
-export const PRIMARY_FREE_MODEL_ID = 'gemini-4-hydrogen';
-
-/** Hydrogen 한도 초과(429/RESOURCE_EXHAUSTED) 시 자동 대체 모델 */
-export const FALLBACK_MODEL_ID = 'gemini-3.8-flash';
+/** 구글 제미나이 무료 API 고정 사용 모델 (무료 한도: RPM 15 · TPM 250K · RPD 500) */
+export const FIXED_MODEL_ID = 'gemini-3.5-flash-lite';
 
 export const AVAILABLE_MODELS: GeminiModelOption[] = [
   {
-    id: PRIMARY_FREE_MODEL_ID,
-    label: 'Gemini 4 Hydrogen (무료 API 기본 · 권장)',
-    badge: '기본',
+    id: FIXED_MODEL_ID,
+    label: 'Gemini 3.5 Flash-Lite (고정 · 일 500회)',
+    badge: '고정',
     description:
-      '구글 제미나이 무료 API 기본 모델입니다. 사용량 한도 초과 시 gemini-3.8-flash로 자동 전환됩니다.',
-  },
-  {
-    id: FALLBACK_MODEL_ID,
-    label: 'Gemini 3.8 Flash (Hydrogen 한도 초과 대체)',
-    badge: '대체',
-    description:
-      'gemini-4-hydrogen 한도 초과 시 자동 대체되는 모델이며, 직접 선택해서 사용할 수도 있습니다.',
-  },
-  {
-    id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (초고속 · 대량 생성)',
-    badge: '초고속',
-    description: '학급 전체 30~50명 대량 생성 시 가장 빠르고 경제적으로 응답합니다.',
+      '구글 제미나이 무료 API 기준 일일 500회(분당 15회) 한도와 빠른 응답 속도로 학급 전체 생기부 생성에 최적화된 고정 모델입니다.',
   },
 ];
 
-export const DEFAULT_MODEL_ID = PRIMARY_FREE_MODEL_ID;
+export const DEFAULT_MODEL_ID = FIXED_MODEL_ID;
 
 /** 대량 생성 시 JSON 파싱 안정성과 응답 속도를 위한 자동 분할 단위 */
 export const AI_CHUNK_SIZE = 12;

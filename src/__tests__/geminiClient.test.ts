@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AVAILABLE_MODELS, DEFAULT_MODEL_ID, FIXED_MODEL_ID } from '../data/models';
 import {
   createLinkedTimeoutSignal,
   isAbortError,
@@ -9,9 +10,16 @@ import { buildStyleInstruction } from '../data/stylePresets';
 import { loadCurriculumForGrade } from '../data/curriculum/loader';
 
 describe('Gemini client helpers, style presets & lazy curriculum loader', () => {
+  it('locks the app model to gemini-3.5-flash-lite', () => {
+    expect(FIXED_MODEL_ID).toBe('gemini-3.5-flash-lite');
+    expect(DEFAULT_MODEL_ID).toBe('gemini-3.5-flash-lite');
+    expect(AVAILABLE_MODELS.map((m) => m.id)).toEqual(['gemini-3.5-flash-lite']);
+  });
+
   it('detects 429 / quota exhaustion errors reliably', () => {
     expect(isQuotaOrRateLimitError({ status: 429 })).toBe(true);
     expect(isQuotaOrRateLimitError(new Error('RESOURCE_EXHAUSTED: quota exceeded'))).toBe(true);
+    expect(isQuotaOrRateLimitError(new Error('rate_limit_exceeded'))).toBe(true);
     expect(isQuotaOrRateLimitError(new Error('401 Unauthorized'))).toBe(false);
   });
 
