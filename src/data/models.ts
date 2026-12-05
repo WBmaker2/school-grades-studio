@@ -32,18 +32,6 @@ export const AVAILABLE_MODELS: GeminiModelOption[] = [
     badge: '초고속',
     description: '학급 전체 30~50명 대량 생성 시 가장 빠르고 경제적으로 응답합니다.',
   },
-  {
-    id: 'gemini-4-argon',
-    label: 'Gemini 4 Argon (고품질 · 정교한 표현)',
-    badge: '고품질',
-    description: '학생별 문장 다양성과 세부 관찰 묘사가 더욱 풍부합니다.',
-  },
-  {
-    id: 'gemini-4-neon',
-    label: 'Gemini 4 Neon (최상위 · 심층 문장력)',
-    badge: '최상위',
-    description: '복합 성취기준과 종합의견에서 가장 세련된 표현을 생성합니다.',
-  },
 ];
 
 export const DEFAULT_MODEL_ID = PRIMARY_FREE_MODEL_ID;

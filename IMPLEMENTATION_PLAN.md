@@ -98,7 +98,7 @@ school-grades-studio/
    - 최종 저장소에서 일반 카드 뷰 ↔ **나이스 복붙 모드** 토글 제공.
    - 행 단위 원클릭 복사 + 복사 완료 체크 상태 유지(영구 저장) + 진행 현황(`복사 완료 12/25명`) + 전체 일괄 복사 및 복사 표시 초기화 제공.
 4. **API 키 1초 연결 테스트 & 최신 Gemini 모델 선택**
-   - `ApiKeyModal`에서 Google AI Studio 발급 가이드, **모델 선택 드롭다운**(무료 API 기본/대체/초고속/고품질/최상위), **연결 테스트 버튼**(응답 지연 ms 포함) 제공.
+   - `ApiKeyModal`에서 Google AI Studio 발급 가이드, **모델 선택 드롭다운**(`gemini-4-hydrogen` / `gemini-3.8-flash` / `gemini-3.5-flash-lite`), **연결 테스트 버튼**(응답 지연 ms 포함) 제공.
    - `@google/genai` 공식 SDK를 통해 무료 API 기본 모델 **`gemini-4-hydrogen`** 적용 및 한도 초과(429/RESOURCE_EXHAUSTED) 시 **`gemini-3.8-flash`** 자동 대체 전환 지원.
 
 ---
