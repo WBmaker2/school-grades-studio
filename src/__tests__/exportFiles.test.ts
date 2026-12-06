@@ -1,7 +1,13 @@
 import { Workbook } from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { buildExcelBuffer } from '../utils/exportFiles';
-import { sanitizePersonalInfoFromTables, type TableMatrix } from '../utils/fileParser';
+import { buildLevelDef, createDefaultLevelNames } from '../utils/evalLevels';
+import { buildExcelBuffer, buildSampleEvalExcelBuffer } from '../utils/exportFiles';
+import {
+  extractEvalItems,
+  findMissingStudentNumbers,
+  sanitizePersonalInfoFromTables,
+  type TableMatrix,
+} from '../utils/fileParser';
 
 describe('ExcelJS export & PII table sanitization', () => {
   it('generates formatted .xlsx buffer with frozen header, wrapText, and audit column', async () => {
@@ -36,5 +42,28 @@ describe('ExcelJS export & PII table sanitization', () => {
     expect(sanitizedTables[0][0]).toEqual(['번호', '국어 수행평가', '비고']);
     expect(sanitizedTables[0][1][1]).toBe('매우잘함');
     expect(sanitizedTables[0][1][2]).toBe('');
+  });
+
+  it('generates sample evaluation .xlsx matching 3/4/5-level mode that round-trips cleanly', async () => {
+    const def5 = buildLevelDef('5', createDefaultLevelNames());
+    const buf = await buildSampleEvalExcelBuffer(def5);
+    const wb = new Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.getWorksheet('교과평가표_예시');
+    expect(ws).toBeDefined();
+
+    const matrix: TableMatrix = [];
+    ws?.eachRow((row) => {
+      const vals = Array.isArray(row.values) ? row.values.slice(1) : [];
+      matrix.push(vals.map((v) => String(v ?? '').trim()));
+    });
+
+    const { sanitizedTables, strippedItems } = sanitizePersonalInfoFromTables([matrix]);
+    expect(strippedItems).toContain('학생 이름 열');
+
+    const items = extractEvalItems(sanitizedTables, def5);
+    expect(items).toHaveLength(2);
+    expect(items[0].standard).toBe('[6국01-03]');
+    expect(findMissingStudentNumbers(sanitizedTables, def5)).toEqual([5]);
   });
 });

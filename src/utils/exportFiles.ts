@@ -1,3 +1,4 @@
+import type { LevelDef } from '../types/domain';
 import type { CustomNeisRule } from '../types/neis';
 import { buildHwpxBlob, type HwpxRow } from './exportHwpx';
 import { checkNeisWarnings, getNeisByteLength } from './neis';
@@ -179,4 +180,83 @@ export async function downloadTextAsHWP(
   URL.revokeObjectURL(url);
 
   return { ok: true, message: `${title}.hwpx 정식 한글 표 문서를 저장했습니다.` };
+}
+
+/**
+ * 현재 성취 수준 단계(3/4/5단계)와 표기명에 맞춘 평가표 불러오기용 샘플 엑셀(.xlsx) Buffer 생성
+ */
+export async function buildSampleEvalExcelBuffer(levelDef: LevelDef): Promise<ArrayBuffer> {
+  const excelMod = await import('exceljs');
+  const WorkbookCtor =
+    excelMod.Workbook ?? (excelMod.default as { Workbook?: typeof excelMod.Workbook })?.Workbook;
+  if (!WorkbookCtor) {
+    throw new Error('엑셀 생성 모듈을 불러오지 못했습니다.');
+  }
+
+  const wb = new WorkbookCtor();
+  wb.creator = 'vibehong 생기부 스튜디오';
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet('교과평가표_예시', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+
+  ws.columns = [
+    { header: '번호', key: 'no', width: 8 },
+    { header: '성명', key: 'name', width: 12 },
+    { header: '[6국01-03] 주장과 근거 토론하기', key: 'eval1', width: 30 },
+    { header: '[6국03-04] 주장하는 글 쓰기', key: 'eval2', width: 28 },
+  ];
+
+  const headerRow = ws.getRow(1);
+  headerRow.height = 26;
+  headerRow.eachCell((cell) => {
+    cell.font = { bold: true, size: 10.5, color: { argb: 'FF1E293B' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2FF' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = THIN_BORDER;
+  });
+
+  const labels = levelDef.ids.map((id) => levelDef.labels[id]);
+  const sampleNumbers = [1, 2, 3, 4, 6, 7, 8]; // 5번 결번(전학생 자동 인식 예시)
+  sampleNumbers.forEach((studentNo, idx) => {
+    const eval1 = labels[idx % labels.length];
+    const eval2 = labels[(idx + 1) % labels.length];
+    const row = ws.addRow({
+      no: studentNo,
+      name: `학생${studentNo}`,
+      eval1,
+      eval2,
+    });
+    row.height = 22;
+    row.eachCell((cell) => {
+      cell.font = { size: 10, color: { argb: 'FF0F172A' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = THIN_BORDER;
+    });
+  });
+
+  return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
+export async function downloadSampleEvalExcel(
+  levelDef: LevelDef,
+): Promise<{ ok: boolean; message: string }> {
+  const buffer = await buildSampleEvalExcelBuffer(levelDef);
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `평가표_샘플_${levelDef.mode}단계.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+
+  return {
+    ok: true,
+    message: `평가표_샘플_${levelDef.mode}단계.xlsx 파일을 저장했습니다.`,
+  };
 }

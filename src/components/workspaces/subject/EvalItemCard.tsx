@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Loader2, Trash2, Upload } from 'lucide-react';
+import { BookOpen, HelpCircle, Loader2, Trash2, Upload } from 'lucide-react';
 import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
 import { sumLevelCounts } from '../../../utils/evalLevels';
+import { EvalUploadGuideModal } from './EvalUploadGuideModal';
 import { StandardPickerPanel } from './StandardPickerPanel';
 
 interface EvalItemCardProps {
@@ -32,6 +33,7 @@ export function EvalItemCard({
   const fileRef = useRef<HTMLInputElement>(null);
   const customStandards = useSettingsStore((s) => s.customStandards);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
+  const [showUploadGuide, setShowUploadGuide] = useState(false);
   const [curriculum, setCurriculum] = useState<GradeCurriculumMap>({});
 
   useEffect(() => {
@@ -87,6 +89,16 @@ export function EvalItemCard({
           >
             {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
             <span>평가표 불러오기</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowUploadGuide(true)}
+            className="nav-utility-btn px-2 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            title="평가표 불러오기 사용법 및 샘플 엑셀 다운로드"
+            aria-label="평가표 불러오기 사용법"
+          >
+            <HelpCircle size={13} />
+            <span className="hidden sm:inline">사용법</span>
           </button>
           <input
             ref={fileRef}
@@ -169,7 +181,11 @@ export function EvalItemCard({
         </div>
         <div
           className={`grid grid-cols-2 ${
-            levelDef.ids.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'
+            levelDef.ids.length === 5
+              ? 'sm:grid-cols-3 lg:grid-cols-5'
+              : levelDef.ids.length === 4
+                ? 'md:grid-cols-4'
+                : 'md:grid-cols-3'
           } gap-2.5`}
         >
           {levelDef.ids.map((lvl) => (
@@ -217,6 +233,13 @@ export function EvalItemCard({
           ))}
         </div>
       </div>
+
+      <EvalUploadGuideModal
+        open={showUploadGuide}
+        levelDef={levelDef}
+        onClose={() => setShowUploadGuide(false)}
+        onPickFile={() => fileRef.current?.click()}
+      />
     </div>
   );
 }

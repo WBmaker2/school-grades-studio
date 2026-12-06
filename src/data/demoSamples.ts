@@ -12,7 +12,7 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
     savedAt: new Date().toISOString(),
     gradeLevel: 5,
     selectedModel: DEFAULT_MODEL_ID,
-    levelMode: '4',
+    levelMode: '3',
     levelNames: createDefaultLevelNames(),
     transferNumbers: '5',
     subjectData: {
@@ -24,7 +24,7 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
           achievementStandard:
             '[6국01-03] 절차와 규칙을 지키고 근거를 제시하며 토론한다.\n[6국03-04] 적절한 근거와 알맞은 표현을 사용하여 주장하는 글을 쓴다.',
           manualStandard: '',
-          counts: { ...DEFAULT_LEVEL_COUNTS, 매우잘함: 2, 잘함: 2, 보통: 1, 노력요함: 0 },
+          counts: { ...DEFAULT_LEVEL_COUNTS, 상: 2, 중: 1, 하: 1 },
           specificPositions: { ...DEFAULT_LEVEL_POSITIONS },
         },
       ],
@@ -32,8 +32,8 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
     subjectResults: [
       {
         id: 'demo_sr_1',
-        level: '매우잘함',
-        levelId: '매우잘함',
+        level: '상',
+        levelId: '상',
         position: 0,
         itemIndex: 0,
         itemLabel: '평가요소 1',
@@ -41,8 +41,8 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
       },
       {
         id: 'demo_sr_2',
-        level: '잘함',
-        levelId: '잘함',
+        level: '상',
+        levelId: '상',
         position: 1,
         itemIndex: 0,
         itemLabel: '평가요소 1',
@@ -51,8 +51,8 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
       },
       {
         id: 'demo_sr_3',
-        level: '잘함',
-        levelId: '잘함',
+        level: '중',
+        levelId: '중',
         position: 2,
         itemIndex: 0,
         itemLabel: '평가요소 1',
@@ -61,8 +61,8 @@ export function buildDemoWorkspaceSnapshot(): Partial<WorkspaceSnapshot> {
       },
       {
         id: 'demo_sr_4',
-        level: '보통',
-        levelId: '보통',
+        level: '하',
+        levelId: '하',
         position: 3,
         itemIndex: 0,
         itemLabel: '평가요소 1',

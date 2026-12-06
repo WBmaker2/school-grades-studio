@@ -2,18 +2,16 @@ import { useMemo, useState } from 'react';
 import {
   Check,
   ClipboardCheck,
-  ClipboardPaste,
   Copy,
   Download,
   FileSpreadsheet,
   Loader2,
   Play,
-  Plus,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { estimateBatchCalls } from '../../../hooks/useSessionStats';
 import { useUiStore } from '../../../stores/useUiStore';
+import { resizeBehaviorBatchRows } from '../../../stores/workspaceDefaults';
 import type { BehaviorBatchResultItem, BehaviorBatchRow } from '../../../types/domain';
 import type { AuditFixMode, CoachIssue, NeisWarning } from '../../../types/neis';
 import { analyzeDuplicates, checkNeisWarnings } from '../../../utils/neis';
@@ -22,6 +20,7 @@ import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
 import { QuickCopyList } from '../../common/QuickCopyList';
 import { SentenceDiffBar } from '../../common/SentenceDiffBar';
+import { BehaviorBatchToolbar } from './BehaviorBatchToolbar';
 
 interface BehaviorBatchViewProps {
   rows: BehaviorBatchRow[];
@@ -84,32 +83,8 @@ export function BehaviorBatchView({
     onChangeRows(rows.map((r) => ({ ...r, [field]: val })));
   };
 
-  const setPresetSize = (targetSize: number) => {
-    const next: BehaviorBatchRow[] = Array.from({ length: targetSize }, (_, i) => {
-      const existing = rows[i];
-      return (
-        existing || {
-          studentNo: i + 1,
-          personality: '우수',
-          learning: '우수',
-          social: '우수',
-          memo: '',
-        }
-      );
-    });
-    onChangeRows(next);
-  };
-
-  const addRows = (count: number) => {
-    const startNo = rows.length > 0 ? Math.max(...rows.map((r) => r.studentNo)) + 1 : 1;
-    const added: BehaviorBatchRow[] = Array.from({ length: count }, (_, i) => ({
-      studentNo: startNo + i,
-      personality: '우수',
-      learning: '우수',
-      social: '우수',
-      memo: '',
-    }));
-    onChangeRows([...rows, ...added].slice(0, 45));
+  const handleResizeRows = (targetSize: number) => {
+    onChangeRows(resizeBehaviorBatchRows(rows, targetSize));
   };
 
   const handleApplyPaste = () => {
@@ -132,80 +107,15 @@ export function BehaviorBatchView({
   return (
     <div className="space-y-5">
       <div className="surface-subtle rounded-2xl border p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-              학급 전체 행동발달 표 ({rows.length}명 · 예상 호출 {estimateBatchCalls(rows.length)}회)
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              엑셀·구글시트에서 복사해 붙여넣거나 열 머리글에서 수준을 일괄 지정할 수 있습니다.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowPasteBox((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                showPasteBox
-                  ? 'bg-emerald-700 text-white border-emerald-700'
-                  : 'nav-utility-btn'
-              }`}
-            >
-              <ClipboardPaste size={13} />
-              <span>엑셀·시트 붙여넣기</span>
-            </button>
-            {[20, 25, 30].map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                onClick={() => setPresetSize(cnt)}
-                className="nav-utility-btn px-2 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer tabular-nums"
-              >
-                {cnt}명
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => addRows(5)}
-              className="nav-utility-btn px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus size={13} />
-              <span>5명 추가</span>
-            </button>
-          </div>
-        </div>
-
-        {showPasteBox && (
-          <div className="surface-card border rounded-xl p-3 space-y-2 animate-fadeIn">
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              엑셀·구글시트 열을 그대로 복사해 붙여넣으세요 (성명 열이 있어도 자동 제외)
-            </p>
-            <textarea
-              rows={4}
-              value={pasteDraft}
-              onChange={(e) => setPasteDraft(e.target.value)}
-              placeholder={"예:\n번호\t인성\t학습\t교우\t관찰메모\n1\t매우우수\t우수\t매우우수\t모둠 활동 주도\n2\t우수\t보통\t우수\t친구를 잘 배려함"}
-              className="surface-input w-full p-2.5 text-xs border rounded-xl font-mono"
-            />
-            <div className="flex justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowPasteBox(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyPaste}
-                disabled={!pasteDraft.trim()}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-45 cursor-pointer"
-              >
-                표에 일괄 적용
-              </button>
-            </div>
-          </div>
-        )}
+        <BehaviorBatchToolbar
+          rowCount={rows.length}
+          showPasteBox={showPasteBox}
+          pasteDraft={pasteDraft}
+          onTogglePasteBox={() => setShowPasteBox((v) => !v)}
+          onChangePasteDraft={setPasteDraft}
+          onApplyPaste={handleApplyPaste}
+          onResize={handleResizeRows}
+        />
 
         <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
           <table className="w-full text-xs border-collapse">

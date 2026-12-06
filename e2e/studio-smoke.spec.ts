@@ -35,5 +35,27 @@ test.describe('vibehong 생기부 스튜디오 핵심 여정 스모크 E2E', () 
     await cmdInput.fill('동학년');
     await cmdInput.press('Enter');
     await expect(page.getByText('동학년 협업 프리셋 공유')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 6. 교과평가 기준 입력으로 이동: 기본 3단계 확인 -> 5단계 전환 -> 평가표 불러오기 사용법 모달 확인
+    await page.getByRole('tab', { name: /1\. 기준 입력/ }).click();
+    await expect(page.getByRole('button', { name: '3단계' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '5단계' }).click();
+    await expect(page.getByRole('button', { name: '5단계' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '평가표 불러오기 사용법' }).click();
+    await expect(page.getByText('평가표 불러오기 사용 방법')).toBeVisible();
+    await expect(page.getByRole('button', { name: /샘플 평가표/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 7. 행동발달 학급 일괄(표)로 이동하여 학생 수를 8명, 9명으로 직접 지정
+    await page.getByRole('button', { name: /행동발달/ }).first().click();
+    await page.getByRole('tab', { name: /3\. 학급 일괄/ }).click();
+    const countInput = page.getByLabel('학생 수 직접 입력');
+    await countInput.fill('8');
+    await countInput.press('Enter');
+    await expect(page.getByText(/학급 전체 행동발달 표 \(8명/)).toBeVisible();
+    await countInput.fill('9');
+    await page.getByRole('button', { name: '적용', exact: true }).click();
+    await expect(page.getByText(/학급 전체 행동발달 표 \(9명/)).toBeVisible();
   });
 });

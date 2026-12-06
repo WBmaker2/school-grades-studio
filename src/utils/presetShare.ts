@@ -180,7 +180,7 @@ export function validatePresetPack(raw: unknown): TeacherPresetPackV1 {
       exampleText: typeof ws.exampleText === 'string' ? ws.exampleText.slice(0, 600) : '',
     };
   }
-  if (obj.levelMode === '3' || obj.levelMode === '4') {
+  if (obj.levelMode === '3' || obj.levelMode === '4' || obj.levelMode === '5') {
     sanitized.levelMode = obj.levelMode;
   }
   if (obj.levelNames && typeof obj.levelNames === 'object') {

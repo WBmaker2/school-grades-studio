@@ -61,17 +61,22 @@ export function SubjectSetupView({
           수준별 맞춤 평어를 작성합니다. 12명을 넘으면 안전하게 나누어 생성합니다.
         </p>
 
-        {/* 평가 수준(4단계 / 3단계) 컨트롤 */}
-        <div className="surface-subtle border rounded-2xl p-3.5 space-y-2 lg:w-80 flex-shrink-0">
+        {/* 평가 수준(3단계 / 4단계 / 5단계) 컨트롤 */}
+        <div
+          className={`surface-subtle border rounded-2xl p-3.5 space-y-2 flex-shrink-0 ${
+            levelMode === '5' ? 'lg:w-[372px]' : 'lg:w-84'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-700 dark:text-slate-200">성취 수준 단계</span>
             <div className="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5">
-              {(['4', '3'] as const).map((mode) => (
+              {(['3', '4', '5'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => onLevelModeChange(mode)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  aria-pressed={levelMode === mode}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     levelMode === mode
                       ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300'

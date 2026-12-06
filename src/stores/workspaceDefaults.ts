@@ -13,7 +13,12 @@ import type {
   WorkspaceSnapshot,
   WritingStyleConfig,
 } from '../types/domain';
-import { createDefaultLevelNames, makeEvalItem } from '../utils/evalLevels';
+import {
+  createDefaultLevelNames,
+  DEFAULT_LEVEL_COUNTS,
+  DEFAULT_LEVEL_POSITIONS,
+  makeEvalItem,
+} from '../utils/evalLevels';
 
 export const DEFAULT_BEHAVIOR_DATA: BehaviorData = {
   personality: '매우우수',
@@ -45,6 +50,29 @@ export function makeDefaultBatchRows(count = 10): BehaviorBatchRow[] {
     social: '우수',
     memo: '',
   }));
+}
+
+export function resizeBehaviorBatchRows(
+  rows: BehaviorBatchRow[],
+  targetSize: number,
+): BehaviorBatchRow[] {
+  const clamped = Math.max(1, Math.min(45, Math.round(targetSize)));
+  if (clamped <= rows.length) {
+    return rows.slice(0, clamped);
+  }
+  const next = [...rows];
+  let nextNo = rows.length > 0 ? Math.max(...rows.map((r) => r.studentNo)) + 1 : 1;
+  while (next.length < clamped) {
+    next.push({
+      studentNo: nextNo,
+      personality: '우수',
+      learning: '우수',
+      social: '우수',
+      memo: '',
+    });
+    nextNo += 1;
+  }
+  return next;
 }
 
 export function resolveModel(saved?: string): string {
@@ -87,10 +115,21 @@ export function snapshotToFields(
       keepGradeFrom !== undefined ? (data?.gradeLevel ?? keepGradeFrom) : (data?.gradeLevel ?? null),
     selectedModel: resolveModel(data?.selectedModel),
     writingStyle: data?.writingStyle || DEFAULT_WRITING_STYLE,
-    levelMode: data?.levelMode || '4',
-    levelNames: data?.levelNames || createDefaultLevelNames(),
+    levelMode:
+      data?.levelMode === '3' || data?.levelMode === '4' || data?.levelMode === '5'
+        ? data.levelMode
+        : '3',
+    levelNames: { ...createDefaultLevelNames(), ...(data?.levelNames || {}) },
     transferNumbers: typeof data?.transferNumbers === 'string' ? data.transferNumbers : '',
-    subjectData: data?.subjectData?.items?.length ? data.subjectData : { items: [makeEvalItem()] },
+    subjectData: data?.subjectData?.items?.length
+      ? {
+          items: data.subjectData.items.map((it) => ({
+            ...it,
+            counts: { ...DEFAULT_LEVEL_COUNTS, ...(it.counts || {}) },
+            specificPositions: { ...DEFAULT_LEVEL_POSITIONS, ...(it.specificPositions || {}) },
+          })),
+        }
+      : { items: [makeEvalItem()] },
     subjectResults: Array.isArray(data?.subjectResults) ? data.subjectResults : [],
     tempSubjectResults: Array.isArray(data?.tempSubjectResults) ? data.tempSubjectResults : [],
     behaviorData: data?.behaviorData || DEFAULT_BEHAVIOR_DATA,

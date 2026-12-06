@@ -47,11 +47,12 @@ export interface ProjectStoreV3 {
   slots: ProjectSlotRecord[];
 }
 
-export type LevelMode = '4' | '3';
+export type LevelMode = '3' | '4' | '5';
 
+export type LevelId5 = 'A' | 'B' | 'C' | 'D' | 'E';
 export type LevelId4 = '매우잘함' | '잘함' | '보통' | '노력요함';
 export type LevelId3 = '상' | '중' | '하';
-export type LevelId = LevelId4 | LevelId3;
+export type LevelId = LevelId5 | LevelId4 | LevelId3;
 
 export interface LevelDef {
   mode: LevelMode;

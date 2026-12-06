@@ -96,7 +96,11 @@ export function UploadPreviewModal({
                 />
                 <div
                   className={`grid grid-cols-2 ${
-                    levelDef.ids.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                    levelDef.ids.length === 5
+                      ? 'sm:grid-cols-3 lg:grid-cols-5'
+                      : levelDef.ids.length === 4
+                        ? 'sm:grid-cols-4'
+                        : 'sm:grid-cols-3'
                   } gap-2`}
                 >
                   {levelDef.ids.map((lvl) => (
