@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('vibehong 생기부 스튜디오 핵심 여정 스모크 E2E', () => {
+test.describe('생기부 스튜디오 핵심 여정 스모크 E2E', () => {
   test('샘플 체험 → 금지어 팝오버·품질 코칭 → 빠른 복사 → 커맨드 팔레트(⌘K) → 프리셋 공유', async ({
     page,
   }) => {
     await page.goto('/');
 
-    // 1. 학년 선택 화면에서 3단계 가이드 및 샘플 체험 버튼 클릭
+    // 1. 학년 선택 화면(랜딩)에서 '생기부 스튜디오' 로고, 3단계 가이드 및 샘플 체험 버튼 확인
+    await expect(page.getByRole('button', { name: '생기부 스튜디오 랜딩 페이지로 이동' })).toContainText(
+      '생기부 스튜디오',
+    );
     await expect(page.getByText('무료 API 키 연결')).toBeVisible();
     const demoBtn = page.getByRole('button', { name: /샘플|체험/ });
     await demoBtn.first().click();
@@ -57,5 +60,10 @@ test.describe('vibehong 생기부 스튜디오 핵심 여정 스모크 E2E', () 
     await countInput.fill('9');
     await page.getByRole('button', { name: '적용', exact: true }).click();
     await expect(page.getByText(/학급 전체 행동발달 표 \(9명/)).toBeVisible();
+
+    // 8. 상단 왼쪽 '생기부 스튜디오' 클릭 시 랜딩 페이지로 복귀 및 최근 작업 이어하기 유지 확인
+    await page.getByRole('button', { name: '생기부 스튜디오 랜딩 페이지로 이동' }).click();
+    await expect(page.getByText('담당 학년을 선택하고')).toBeVisible();
+    await expect(page.getByText('최근 작업 바로 이어하기')).toBeVisible();
   });
 });

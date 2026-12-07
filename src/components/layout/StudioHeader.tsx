@@ -71,7 +71,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
   const store = useWorkspaceStore((s) => s.store);
   const lastSavedAt = useWorkspaceStore((s) => s.lastSavedAt);
-  const setGradeLevel = useWorkspaceStore((s) => s.setGradeLevel);
+  const syncActiveSlot = useWorkspaceStore((s) => s.syncActiveSlot);
   const selectProjectSlot = useWorkspaceStore((s) => s.selectProjectSlot);
   const createProjectSlot = useWorkspaceStore((s) => s.createProjectSlot);
   const renameProjectSlot = useWorkspaceStore((s) => s.renameProjectSlot);
@@ -102,6 +102,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   const headerFolded = useUiStore((s) => s.headerFolded);
   const externalSyncPending = useUiStore((s) => s.externalSyncPending);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
+  const setShowLanding = useUiStore((s) => s.setShowLanding);
   const setHeaderFolded = useUiStore((s) => s.setHeaderFolded);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
@@ -138,6 +139,13 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
     tools: toolsCount,
   };
 
+  const goToLanding = () => {
+    setToolsMenuOpen(false);
+    syncActiveSlot();
+    setShowLanding(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (!gradeLevel) return null;
   const hasApiKey = Boolean(apiKey);
 
@@ -154,16 +162,17 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() => setGradeLevel(null)}
+                onClick={goToLanding}
                 className="flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer flex-shrink-0"
-                title="학년 선택 화면으로 이동"
+                title="생기부 스튜디오 랜딩 페이지로 이동"
+                aria-label="생기부 스튜디오 랜딩 페이지로 이동"
               >
                 <VibehongLogo size="sm" />
               </button>
               <span className="text-slate-300 dark:text-slate-700 select-none">/</span>
               <button
                 type="button"
-                onClick={() => setGradeLevel(null)}
+                onClick={goToLanding}
                 className="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 tabular-nums"
                 title="클릭하여 학년군 변경"
               >

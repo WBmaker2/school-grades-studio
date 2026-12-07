@@ -42,6 +42,7 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
   const setOpen = useUiStore((s) => s.setShowCommandPalette);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
   const setSubStep = useUiStore((s) => s.setSubStep);
+  const setShowLanding = useUiStore((s) => s.setShowLanding);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
   const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
@@ -230,6 +231,7 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
       icon: FolderKanban,
       run: () => {
         selectProjectSlot(slot.id);
+        if (slot.snapshot?.gradeLevel) setShowLanding(false);
         setToast({ type: 'info', message: `'${slot.name}' 슬롯으로 전환했습니다.` });
       },
     }));
@@ -244,6 +246,7 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
     headerFolded,
     setWorkspace,
     setSubStep,
+    setShowLanding,
     setShowPresetShareModal,
     setShowCustomRulesModal,
     setShowWorkspaceModal,

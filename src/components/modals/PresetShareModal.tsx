@@ -19,6 +19,7 @@ export function PresetShareModal() {
   const open = useUiStore((s) => s.showPresetShareModal);
   const incomingCode = useUiStore((s) => s.incomingPresetCode);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const setShowLanding = useUiStore((s) => s.setShowLanding);
   const setToast = useUiStore((s) => s.setToast);
 
   const gradeLevel = useWorkspaceStore((s) => s.gradeLevel) ?? 5;
@@ -154,6 +155,7 @@ export function PresetShareModal() {
   const handleApplyPack = (mode: 'new-slot' | 'merge') => {
     if (!decodedPack) return;
     applyPresetPack(decodedPack, mode);
+    setShowLanding(false);
     if (decodedPack.customRules?.length) mergeCustomRules(decodedPack.customRules);
     if (decodedPack.customStandards?.length) mergeCustomStandards(decodedPack.customStandards);
     if (window.location.hash.startsWith('#preset=')) {

@@ -17,6 +17,8 @@ import { VibehongLogo } from '../common/VibehongLogo';
 interface GradeSelectionScreenProps {
   onSelectGrade: (grade: GradeLevel) => void;
   onStartDemo: () => void;
+  onResumeSlot: (slotId: string) => void;
+  onGoHome: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   hasApiKey: boolean;
@@ -38,13 +40,14 @@ const QUICK_STEPS = [
 export function GradeSelectionScreen({
   onSelectGrade,
   onStartDemo,
+  onResumeSlot,
+  onGoHome,
   darkMode,
   onToggleDarkMode,
   hasApiKey,
   onOpenApiKey,
 }: GradeSelectionScreenProps) {
   const slots = useWorkspaceStore((s) => s.store.slots);
-  const selectProjectSlot = useWorkspaceStore((s) => s.selectProjectSlot);
 
   const recentSlot = useMemo(() => {
     const withWork = slots
@@ -78,7 +81,15 @@ export function GradeSelectionScreen({
   return (
     <div className="min-h-dvh flex flex-col justify-between p-4 sm:p-8 max-w-5xl mx-auto">
       <div className="flex items-center justify-between gap-3">
-        <VibehongLogo size="md" />
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="inline-flex items-center gap-1.5 hover:opacity-85 transition-opacity cursor-pointer flex-shrink-0"
+          title="생기부 스튜디오 랜딩 페이지로 이동"
+          aria-label="생기부 스튜디오 랜딩 페이지로 이동"
+        >
+          <VibehongLogo size="md" />
+        </button>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -145,7 +156,7 @@ export function GradeSelectionScreen({
             </div>
             <button
               type="button"
-              onClick={() => selectProjectSlot(recentSlot.id)}
+              onClick={() => onResumeSlot(recentSlot.id)}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>이어서 작업하기</span>

@@ -26,6 +26,7 @@ export function App() {
   const hydrateFromDb = useWorkspaceStore((s) => s.hydrateFromDb);
   const clearStorageError = useWorkspaceStore((s) => s.clearStorageError);
   const setGradeLevel = useWorkspaceStore((s) => s.setGradeLevel);
+  const selectProjectSlot = useWorkspaceStore((s) => s.selectProjectSlot);
   const createProjectSlot = useWorkspaceStore((s) => s.createProjectSlot);
 
   const apiKey = useSettingsStore((s) => s.apiKey);
@@ -34,9 +35,11 @@ export function App() {
 
   const toast = useUiStore((s) => s.toast);
   const progress = useUiStore((s) => s.progress);
+  const showLanding = useUiStore((s) => s.showLanding);
   const setToast = useUiStore((s) => s.setToast);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
   const setSubStep = useUiStore((s) => s.setSubStep);
+  const setShowLanding = useUiStore((s) => s.setShowLanding);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
   const setExternalSyncPending = useUiStore((s) => s.setExternalSyncPending);
@@ -103,6 +106,7 @@ export function App() {
 
   const handleSelectGrade = (grade: GradeLevel) => {
     setGradeLevel(grade);
+    setShowLanding(false);
     setToast({ type: 'success', message: `${grade}학년 맞춤 어휘 모드로 설정되었습니다.` });
   };
 
@@ -110,6 +114,7 @@ export function App() {
     createProjectSlot('샘플 체험 (5학년 국어)', buildDemoWorkspaceSnapshot());
     setWorkspace('subject');
     setSubStep({ subject: 'result', behavior: 'result', creative: 'result', tools: 'similar' });
+    setShowLanding(false);
     setToast({
       type: 'info',
       message:
@@ -117,15 +122,32 @@ export function App() {
     });
   };
 
+  const handleResumeSlot = (slotId: string) => {
+    selectProjectSlot(slotId);
+    setShowLanding(false);
+  };
+
+  const handleGoHome = () => {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setShowLanding(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const isLanding = !gradeLevel || showLanding;
+
   return (
     <div className="min-h-dvh transition-colors duration-200 select-text">
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
       <ProgressOverlay progress={progress} onAbort={abortActive} />
 
-      {!gradeLevel ? (
+      {isLanding ? (
         <GradeSelectionScreen
           onSelectGrade={handleSelectGrade}
           onStartDemo={handleStartDemo}
+          onResumeSlot={handleResumeSlot}
+          onGoHome={handleGoHome}
           darkMode={darkMode}
           onToggleDarkMode={toggleDarkMode}
           hasApiKey={Boolean(apiKey)}

@@ -34,8 +34,10 @@ export function VibehongLogo({ size = 'md', className = '' }: VibehongLogoProps)
         />
         <circle cx="25.5" cy="13" r="2.6" fill="#FDE68A" />
       </svg>
-      <span className={`font-black tracking-tight text-slate-900 dark:text-white ${textSize}`}>
-        vibe<span className="text-indigo-600 dark:text-indigo-400">hong</span>
+      <span
+        className={`font-black tracking-tight text-slate-900 dark:text-white whitespace-nowrap ${textSize}`}
+      >
+        생기부 <span className="text-indigo-600 dark:text-indigo-400">스튜디오</span>
       </span>
     </span>
   );

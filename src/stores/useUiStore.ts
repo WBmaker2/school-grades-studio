@@ -19,6 +19,7 @@ export interface PiiModalRequest {
 interface UiStoreState {
   workspace: WorkspaceId;
   subStep: SubStepState;
+  showLanding: boolean;
   headerFolded: boolean;
   showApiKeyModal: boolean;
   showWorkspaceModal: boolean;
@@ -36,6 +37,7 @@ interface UiStoreState {
 
   setWorkspace: (w: WorkspaceId) => void;
   setSubStep: (updater: SubStepState | ((prev: SubStepState) => SubStepState)) => void;
+  setShowLanding: (show: boolean) => void;
   setHeaderFolded: (folded: boolean) => void;
   setShowApiKeyModal: (open: boolean) => void;
   setShowWorkspaceModal: (open: boolean) => void;
@@ -65,6 +67,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
     creative: 'setup',
     tools: 'similar',
   },
+  showLanding: false,
   headerFolded: false,
   showApiKeyModal: false,
   showWorkspaceModal: false,
@@ -80,11 +83,12 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   piiModal: null,
   abortController: null,
 
-  setWorkspace: (workspace) => set({ workspace }),
+  setWorkspace: (workspace) => set({ workspace, showLanding: false }),
   setSubStep: (updater) =>
     set((s) => ({
       subStep: typeof updater === 'function' ? updater(s.subStep) : updater,
     })),
+  setShowLanding: (showLanding) => set({ showLanding }),
   setHeaderFolded: (headerFolded) => set({ headerFolded }),
   setShowApiKeyModal: (showApiKeyModal) => set({ showApiKeyModal }),
   setShowWorkspaceModal: (showWorkspaceModal) => set({ showWorkspaceModal }),

@@ -85,6 +85,7 @@ interface WorkspaceStoreState extends WorkspaceFields {
   popSentenceHistory: (key: string) => string | null;
 
   selectProjectSlot: (id: string) => void;
+  syncActiveSlot: () => void;
   createProjectSlot: (name: string, presetSnapshot?: Partial<WorkspaceSnapshot>) => void;
   renameProjectSlot: (id: string, name: string) => void;
   duplicateProjectSlot: (id: string) => void;
@@ -232,6 +233,17 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
         ...snapshotToFields(target.snapshot, state.gradeLevel),
         store: nextStore,
       });
+      void saveProjectStoreAsync(nextStore);
+    },
+
+    syncActiveSlot: () => {
+      if (typeof window !== 'undefined' && persistTimer !== null) {
+        window.clearTimeout(persistTimer);
+        persistTimer = null;
+      }
+      const state = get();
+      const nextStore = syncCurrentSlotInStore(state);
+      set({ store: nextStore });
       void saveProjectStoreAsync(nextStore);
     },
 

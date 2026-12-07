@@ -12,7 +12,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'vibehong 생기부 스튜디오',
+        name: '생기부 스튜디오',
         short_name: '생기부 스튜디오',
         description: '초등 교사를 위한 AI 생활기록부 작성·검수 워크스페이스',
         lang: 'ko',
