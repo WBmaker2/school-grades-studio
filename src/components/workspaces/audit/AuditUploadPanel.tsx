@@ -16,7 +16,7 @@ interface AuditUploadPanelProps {
   onLoadDemo: () => void;
 }
 
-const ACCEPTED_EXTENSIONS = '.xlsx,.pdf,.hwpx,.docx,.csv';
+const ACCEPTED_EXTENSIONS = '.xlsx,.xls,.pdf,.hwpx,.docx,.csv';
 
 export function AuditUploadPanel({
   isParsing,
@@ -146,7 +146,7 @@ export function AuditUploadPanel({
                 : 'NEIS 종합일람표 파일을 여기에 놓거나 클릭하여 선택하세요'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              지원 형식: <strong>엑셀(.xlsx) · PDF(.pdf) · 한글(.hwpx) · 워드(.docx) · CSV(.csv)</strong>
+              지원 형식: <strong>엑셀(.xlsx · .xls HTML/XML) · PDF(.pdf) · 한글(.hwpx) · 워드(.docx) · CSV(.csv)</strong>
             </p>
           </div>
 
@@ -166,7 +166,7 @@ export function AuditUploadPanel({
           </div>
 
           <p className="text-[11px] text-slate-400 dark:text-slate-500">
-            구형 <code>.xls</code> 파일은 Excel에서 <code>.xlsx</code>로, 구형 <code>.hwp</code> 파일은 한글에서 <code>.hwpx</code> 또는 <code>.pdf</code>로 저장 후 업로드해주세요.
+            NEIS에서 저장한 HTML/XML 형식 <code>.xls</code>는 바로 지원하며, 구형 바이너리 <code>.xls</code>는 <code>.xlsx</code>로, <code>.hwp</code>는 한글에서 <code>.hwpx</code> 또는 <code>.pdf</code>로 저장 후 업로드해주세요.
           </p>
         </div>
       ) : (

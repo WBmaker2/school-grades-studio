@@ -27,12 +27,19 @@ test.describe('NEIS 종합일람표 오류·문법·띄어쓰기 검수 E2E', ()
     await expect(spaceMarkers).toHaveCount(0);
 
     // 6. 수정된 첫 카드에서 [비교] 버튼 클릭 시 del/ins Diff 표시 확인
-    await page.getByRole('button', { name: '비교' }).first().click();
+    await page.getByRole('button', { name: '비교', exact: true }).first().click();
     await expect(page.locator('del').first()).toBeVisible();
+
+    // 6-b. 학급 매트릭스 히트맵 전환 & 결재용 검수 확인서 모달 열기 확인
+    await page.getByRole('button', { name: /학급 매트릭스/ }).click();
+    await expect(page.getByRole('table')).toBeVisible();
+    await page.getByRole('button', { name: /검수 확인서 출력/ }).click();
+    await expect(page.getByText('NEIS 종합일람표 검수 완료 요약 확인서')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // 7. 새로고침 시 업로드했던 종합일람표 원본이 브라우저 저장소에 남아있지 않음을 확인
     await page.reload();
-    await page.getByRole('button', { name: /일람표/ }).first().click();
+    await page.getByRole('button', { name: /종합일람표 검수|일람표/ }).first().click();
     await expect(page.getByText(/NEIS 종합일람표 파일을 여기에 놓거나/)).toBeVisible();
   });
 });

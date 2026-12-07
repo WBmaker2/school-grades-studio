@@ -1,4 +1,4 @@
-export type AuditFileFormat = 'xlsx' | 'pdf' | 'hwpx' | 'docx' | 'csv' | 'paste';
+export type AuditFileFormat = 'xlsx' | 'xls' | 'pdf' | 'hwpx' | 'docx' | 'csv' | 'paste';
 
 export type AuditDomainSection = 'subject' | 'creative' | 'behavior' | 'unknown';
 
@@ -30,6 +30,16 @@ export interface AuditIssue {
   status: 'open' | 'fixed' | 'ignored';
 }
 
+export type AchievementTier = 'high' | 'mid' | 'low';
+
+export interface PeerNameLeakFinding {
+  recordId: string;
+  leakedStudentNo: number;
+  maskedName: string; // 예: '김*수' (원본 실명은 절대 보관하지 않음)
+  start: number;
+  end: number;
+}
+
 export interface SummarySheetRecord {
   id: string;
   studentNo: number;
@@ -40,6 +50,8 @@ export interface SummarySheetRecord {
   currentText: string;
   aiAudited: boolean;
   isTransfer?: boolean;
+  achievementLevel?: string;
+  achievementTier?: AchievementTier;
 }
 
 export type SummaryDetectedLayout = 'wide-matrix' | 'long-table' | 'student-blocks' | 'manual';
@@ -54,6 +66,7 @@ export interface ParsedSummarySheet {
   strippedPiiSummary: string[];
   sanitizedRawTables: string[][][];
   parseWarnings: string[];
+  oneShotNameLeaks?: PeerNameLeakFinding[];
 }
 
 export interface ManualColumnMapping {

@@ -14,6 +14,13 @@ export interface CustomNeisRule {
   tip: string;
 }
 
+export interface AuditConsistencyRule {
+  id: string;
+  preferredTerm: string;
+  variantTerms: string[];
+  tip: string;
+}
+
 export interface NeisWarning {
   category: string;
   level: WarningSeverity;
@@ -33,7 +40,7 @@ export interface DuplicateInfo {
   sameOpening: boolean;
 }
 
-export type AuditFixMode = 'shorten' | 'sanitize' | 'dedup' | 'coach';
+export type AuditFixMode = 'shorten' | 'sanitize' | 'dedup' | 'coach' | 'proofread';
 
 export interface CoachIssue {
   id: string;

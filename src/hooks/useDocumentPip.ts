@@ -11,11 +11,11 @@ declare global {
   }
 }
 
-function syncStylesToWindow(targetWin: Window): void {
+function syncStylesToWindow(targetWin: Window, windowTitle = '나이스 미니 복사 창 — 생기부 스튜디오'): void {
   const targetDoc = targetWin.document;
   targetDoc.documentElement.className = document.documentElement.className;
   targetDoc.documentElement.lang = 'ko';
-  targetDoc.title = '나이스 미니 복사 창 — vibehong';
+  targetDoc.title = windowTitle;
 
   // 기존 스타일 시트 복제
   Array.from(document.styleSheets).forEach((sheet) => {
@@ -69,40 +69,41 @@ export function useDocumentPip() {
     setIsFallbackPopup(false);
   }, []);
 
-  const openPip = useCallback(async () => {
-    if (pipWindow && !pipWindow.closed) {
-      pipWindow.focus();
-      return true;
-    }
-
-    let win: Window | null = null;
-    let fallback = false;
-
-    if (window.documentPictureInPicture?.requestWindow) {
-      try {
-        win = await window.documentPictureInPicture.requestWindow({
-          width: 400,
-          height: 540,
-        });
-      } catch {
-        win = null;
+  const openPip = useCallback(
+    async (windowTitle?: string) => {
+      if (pipWindow && !pipWindow.closed) {
+        pipWindow.focus();
+        return true;
       }
-    }
 
-    if (!win) {
-      fallback = true;
-      win = window.open(
-        '',
-        'vibehong-neis-mini-copy',
-        'popup=yes,width=410,height=560,resizable=yes,scrollbars=yes',
-      );
-    }
+      let win: Window | null = null;
+      let fallback = false;
 
-    if (!win) return false;
+      if (window.documentPictureInPicture?.requestWindow) {
+        try {
+          win = await window.documentPictureInPicture.requestWindow({
+            width: 400,
+            height: 540,
+          });
+        } catch {
+          win = null;
+        }
+      }
 
-    win.document.head.innerHTML = '';
-    win.document.body.innerHTML = '';
-    syncStylesToWindow(win);
+      if (!win) {
+        fallback = true;
+        win = window.open(
+          '',
+          'vibehong-neis-mini-copy',
+          'popup=yes,width=410,height=560,resizable=yes,scrollbars=yes',
+        );
+      }
+
+      if (!win) return false;
+
+      win.document.head.innerHTML = '';
+      win.document.body.innerHTML = '';
+      syncStylesToWindow(win, windowTitle);
 
     const root = win.document.createElement('div');
     root.id = 'pip-quick-copy-root';

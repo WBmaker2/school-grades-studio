@@ -1,12 +1,13 @@
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import {
+  AUDIT_CONSISTENCY_RULES_IDB_KEY,
   CUSTOM_RULES_IDB_KEY,
   CUSTOM_STANDARDS_IDB_KEY,
   PROJECTS_IDB_KEY,
   PROJECTS_STORAGE_KEY,
 } from '../data/models';
 import type { CustomCurriculumEntry, ProjectStoreV3 } from '../types/domain';
-import type { CustomNeisRule } from '../types/neis';
+import type { AuditConsistencyRule, CustomNeisRule } from '../types/neis';
 import { createDefaultProjectStore, loadProjectStore, saveProjectStore } from './storage';
 
 export interface StorageUsageSummary {
@@ -167,6 +168,43 @@ export async function saveCustomStandardsAsync(entries: CustomCurriculumEntry[])
   }
   try {
     localStorage.setItem(CUSTOM_STANDARDS_IDB_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadAuditConsistencyRulesAsync(): Promise<AuditConsistencyRule[]> {
+  if (hasIndexedDb()) {
+    try {
+      const saved = await idbGet<AuditConsistencyRule[]>(AUDIT_CONSISTENCY_RULES_IDB_KEY);
+      if (Array.isArray(saved)) return saved;
+    } catch {
+      // fallback
+    }
+  }
+  try {
+    const raw = localStorage.getItem(AUDIT_CONSISTENCY_RULES_IDB_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveAuditConsistencyRulesAsync(
+  rules: AuditConsistencyRule[],
+): Promise<void> {
+  if (hasIndexedDb()) {
+    try {
+      await idbSet(AUDIT_CONSISTENCY_RULES_IDB_KEY, rules);
+      return;
+    } catch {
+      // fallback
+    }
+  }
+  try {
+    localStorage.setItem(AUDIT_CONSISTENCY_RULES_IDB_KEY, JSON.stringify(rules));
   } catch {
     // ignore
   }

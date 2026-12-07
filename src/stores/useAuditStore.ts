@@ -5,10 +5,9 @@ import type {
   ParsedSummarySheet,
   SummarySheetRecord,
 } from '../types/audit';
-import type { GradeLevel } from '../types/domain';
-import type { CustomNeisRule } from '../types/neis';
+import { compareSemesterSheets } from '../utils/semesterCompare';
 import { applyIssueSuggestion, applyMechanicalAutoFixes } from '../utils/summaryAutoFix';
-import { runLocalSummaryAudit } from '../utils/summaryLocalRules';
+import { type LocalAuditOptions, runLocalSummaryAudit } from '../utils/summaryLocalRules';
 
 const DEFAULT_FILTERS: AuditFilterState = {
   severity: 'all',
@@ -45,78 +44,123 @@ function reconcileAiIssuesAfterEdit(
 
 interface AuditStoreState {
   sheet: ParsedSummarySheet | null;
+  baselineSheet: ParsedSummarySheet | null;
+  baselineTextByRecordId: Record<string, string>;
   records: SummarySheetRecord[];
   issues: AuditIssue[];
   ignoredSignatures: Record<string, boolean>;
   filters: AuditFilterState;
   showWhitespaceMarkers: boolean;
   undoStack: Record<string, string[]>;
+  copiedRecordIds: Record<string, boolean>;
 
-  loadParsedSheet: (
-    parsed: ParsedSummarySheet,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
-  ) => void;
-  rerunLocalAudit: (options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] }) => void;
+  loadParsedSheet: (parsed: ParsedSummarySheet, options: LocalAuditOptions) => void;
+  loadBaselineSheet: (
+    baseline: ParsedSummarySheet,
+    options: LocalAuditOptions,
+  ) => { matchedCount: number; copyPasteCount: number };
+  clearBaselineSheet: (options: LocalAuditOptions) => void;
+  rerunLocalAudit: (options: LocalAuditOptions) => void;
   mergeAiIssues: (auditedRecordIds: string[], aiIssues: AuditIssue[]) => void;
 
-  updateRecordText: (
-    recordId: string,
-    nextText: string,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
-  ) => void;
-  undoRecordText: (
-    recordId: string,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
-  ) => boolean;
-  restoreOriginalRecord: (
-    recordId: string,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
-  ) => void;
+  updateRecordText: (recordId: string, nextText: string, options: LocalAuditOptions) => void;
+  undoRecordText: (recordId: string, options: LocalAuditOptions) => boolean;
+  restoreOriginalRecord: (recordId: string, options: LocalAuditOptions) => void;
 
-  applySuggestion: (
-    issueId: string,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
-  ) => boolean;
+  applySuggestion: (issueId: string, options: LocalAuditOptions) => boolean;
   ignoreIssue: (issueId: string) => void;
   reopenIssue: (issueId: string) => void;
 
   fixAllMechanicalIssues: (
     recordIds: string[] | null,
-    options: { gradeLevel?: GradeLevel | null; customRules?: CustomNeisRule[] },
+    options: LocalAuditOptions,
   ) => { fixedRecords: number; totalFixedItems: number };
 
   setFilters: (patch: Partial<AuditFilterState>) => void;
   resetFilters: () => void;
   toggleWhitespaceMarkers: () => void;
+  markRecordCopied: (recordId: string) => void;
   clearSession: () => void;
 }
 
 export const useAuditStore = create<AuditStoreState>((set, get) => ({
   sheet: null,
+  baselineSheet: null,
+  baselineTextByRecordId: {},
   records: [],
   issues: [],
   ignoredSignatures: {},
   filters: DEFAULT_FILTERS,
   showWhitespaceMarkers: true,
   undoStack: {},
+  copiedRecordIds: {},
 
   loadParsedSheet: (parsed, options) => {
-    const localIssues = runLocalSummaryAudit(parsed.records, options);
+    const localIssues = runLocalSummaryAudit(parsed.records, {
+      ...options,
+      oneShotNameLeaks: parsed.oneShotNameLeaks,
+    });
     set({
       sheet: parsed,
+      baselineSheet: null,
+      baselineTextByRecordId: {},
       records: parsed.records,
       issues: localIssues,
       ignoredSignatures: {},
       filters: DEFAULT_FILTERS,
       undoStack: {},
+      copiedRecordIds: {},
+    });
+  },
+
+  loadBaselineSheet: (baseline, options) => {
+    const state = get();
+    const cmp = compareSemesterSheets(baseline.records, state.records);
+    const aiIssues = state.issues.filter((i) => i.source === 'ai');
+    const freshLocal = runLocalSummaryAudit(state.records, {
+      ...options,
+      oneShotNameLeaks: state.sheet?.oneShotNameLeaks,
+      baselineRecords: baseline.records,
+    }).map((iss) =>
+      state.ignoredSignatures[makeIgnoreSignature(iss)]
+        ? { ...iss, status: 'ignored' as const }
+        : iss,
+    );
+    set({
+      baselineSheet: baseline,
+      baselineTextByRecordId: cmp.baselineTextByRecordId,
+      issues: [...freshLocal, ...aiIssues],
+    });
+    return { matchedCount: cmp.matchedCount, copyPasteCount: cmp.copyPasteCount };
+  },
+
+  clearBaselineSheet: (options) => {
+    const state = get();
+    const aiIssues = state.issues.filter((i) => i.source === 'ai');
+    const freshLocal = runLocalSummaryAudit(state.records, {
+      ...options,
+      oneShotNameLeaks: state.sheet?.oneShotNameLeaks,
+    }).map((iss) =>
+      state.ignoredSignatures[makeIgnoreSignature(iss)]
+        ? { ...iss, status: 'ignored' as const }
+        : iss,
+    );
+    set({
+      baselineSheet: null,
+      baselineTextByRecordId: {},
+      issues: [...freshLocal, ...aiIssues],
     });
   },
 
   rerunLocalAudit: (options) => {
-    const { records, issues, ignoredSignatures } = get();
+    const { sheet, baselineSheet, records, issues, ignoredSignatures } = get();
     if (records.length === 0) return;
     const aiIssues = issues.filter((i) => i.source === 'ai');
-    const freshLocal = runLocalSummaryAudit(records, options).map((iss) =>
+    const freshLocal = runLocalSummaryAudit(records, {
+      ...options,
+      oneShotNameLeaks: sheet?.oneShotNameLeaks,
+      baselineRecords: baselineSheet?.records,
+    }).map((iss) =>
       ignoredSignatures[makeIgnoreSignature(iss)] ? { ...iss, status: 'ignored' as const } : iss,
     );
     set({ issues: [...freshLocal, ...aiIssues] });
@@ -158,7 +202,11 @@ export const useAuditStore = create<AuditStoreState>((set, get) => ({
       r.id === recordId ? { ...r, currentText: nextText } : r,
     );
     const recordsMap = new Map(nextRecords.map((r) => [r.id, r]));
-    const freshLocal = runLocalSummaryAudit(nextRecords, options).map((iss) =>
+    const freshLocal = runLocalSummaryAudit(nextRecords, {
+      ...options,
+      oneShotNameLeaks: state.sheet?.oneShotNameLeaks,
+      baselineRecords: state.baselineSheet?.records,
+    }).map((iss) =>
       state.ignoredSignatures[makeIgnoreSignature(iss)]
         ? { ...iss, status: 'ignored' as const }
         : iss,
@@ -189,7 +237,11 @@ export const useAuditStore = create<AuditStoreState>((set, get) => ({
       r.id === recordId ? { ...r, currentText: previousText } : r,
     );
     const recordsMap = new Map(nextRecords.map((r) => [r.id, r]));
-    const freshLocal = runLocalSummaryAudit(nextRecords, options).map((iss) =>
+    const freshLocal = runLocalSummaryAudit(nextRecords, {
+      ...options,
+      oneShotNameLeaks: state.sheet?.oneShotNameLeaks,
+      baselineRecords: state.baselineSheet?.records,
+    }).map((iss) =>
       state.ignoredSignatures[makeIgnoreSignature(iss)]
         ? { ...iss, status: 'ignored' as const }
         : iss,
@@ -286,7 +338,11 @@ export const useAuditStore = create<AuditStoreState>((set, get) => ({
     if (fixedRecords === 0) return { fixedRecords: 0, totalFixedItems: 0 };
 
     const recordsMap = new Map(nextRecords.map((r) => [r.id, r]));
-    const freshLocal = runLocalSummaryAudit(nextRecords, options).map((iss) =>
+    const freshLocal = runLocalSummaryAudit(nextRecords, {
+      ...options,
+      oneShotNameLeaks: state.sheet?.oneShotNameLeaks,
+      baselineRecords: state.baselineSheet?.records,
+    }).map((iss) =>
       state.ignoredSignatures[makeIgnoreSignature(iss)]
         ? { ...iss, status: 'ignored' as const }
         : iss,
@@ -309,13 +365,18 @@ export const useAuditStore = create<AuditStoreState>((set, get) => ({
   setFilters: (patch) => set((s) => ({ filters: { ...s.filters, ...patch } })),
   resetFilters: () => set({ filters: DEFAULT_FILTERS }),
   toggleWhitespaceMarkers: () => set((s) => ({ showWhitespaceMarkers: !s.showWhitespaceMarkers })),
+  markRecordCopied: (recordId) =>
+    set((s) => ({ copiedRecordIds: { ...s.copiedRecordIds, [recordId]: true } })),
   clearSession: () =>
     set({
       sheet: null,
+      baselineSheet: null,
+      baselineTextByRecordId: {},
       records: [],
       issues: [],
       ignoredSignatures: {},
       filters: DEFAULT_FILTERS,
       undoStack: {},
+      copiedRecordIds: {},
     }),
 }));

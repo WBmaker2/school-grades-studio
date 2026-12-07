@@ -131,8 +131,8 @@ describe('NEIS 종합일람표 원문 공백 보존 파서 & PII 즉시 완전 �
     expect(remapped.records).toHaveLength(2);
   });
 
-  it('구형 .xls 및 .hwp 업로드 시 변환 안내 오류를 반환한다', async () => {
-    const xlsFile = makeFileFromBuffer(new Uint8Array([1, 2]), 'old.xls');
+  it('구형 바이너리 .xls 및 .hwp 업로드 시 변환 안내 오류를 반환한다', async () => {
+    const xlsFile = makeFileFromBuffer(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]), 'old.xls');
     await expect(parseSummaryFile(xlsFile)).rejects.toThrow('.xlsx');
 
     const hwpFile = makeFileFromBuffer(new Uint8Array([1, 2]), 'old.hwp');

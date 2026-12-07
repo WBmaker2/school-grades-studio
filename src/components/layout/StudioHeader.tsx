@@ -69,7 +69,7 @@ const WORKSPACE_TABS: Array<{
   },
   {
     id: 'audit',
-    label: '일람표 검수',
+    label: '종합일람표 검수',
     shortLabel: '일람표',
     icon: FileCheck2,
     activeClass: 'bg-teal-700 text-white dark:bg-teal-600 shadow-xs',

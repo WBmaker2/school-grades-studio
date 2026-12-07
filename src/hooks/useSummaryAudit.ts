@@ -1,16 +1,25 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { loadCurriculumForGrade } from '../data/curriculum/loader';
 import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
-import { runAiSummaryAudit } from '../services/summaryAuditService';
+import {
+  runAiSummaryAudit,
+  runStudentCrossConsistencyAudit,
+} from '../services/summaryAuditService';
+import { runNeisAuditFix } from '../services/toolsGenerator';
 import { useAuditStore } from '../stores/useAuditStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useUiStore } from '../stores/useUiStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 import type { ManualColumnMapping } from '../types/audit';
+import type { GradeCurriculumMap } from '../types/domain';
+import type { AuditFixMode } from '../types/neis';
 import {
   downloadAuditChecklistExcel,
   downloadCorrectedSummaryExcel,
   downloadCorrectedSummaryHwpx,
 } from '../utils/exportAuditReport';
+import { checkNeisWarnings } from '../utils/neis';
+import { maskPromptPii } from '../utils/piiGuard';
 import {
   buildDemoSummarySheet,
   parseSummaryFile,
@@ -24,11 +33,31 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
 
   const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
   const customRules = useSettingsStore((s) => s.customRules);
+  const auditConsistencyRules = useSettingsStore((s) => s.auditConsistencyRules);
+  const customStandards = useSettingsStore((s) => s.customStandards);
+  const [curriculum, setCurriculum] = useState<GradeCurriculumMap | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    if (!gradeLevel) {
+      setCurriculum(undefined);
+      return;
+    }
+    void loadCurriculumForGrade(gradeLevel, customStandards).then((map) => {
+      if (alive) setCurriculum(map);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [gradeLevel, customStandards]);
 
   const sheet = useAuditStore((s) => s.sheet);
   const records = useAuditStore((s) => s.records);
   const issues = useAuditStore((s) => s.issues);
   const loadParsedSheet = useAuditStore((s) => s.loadParsedSheet);
+  const loadBaselineSheet = useAuditStore((s) => s.loadBaselineSheet);
+  const clearBaselineSheet = useAuditStore((s) => s.clearBaselineSheet);
+  const rerunLocalAudit = useAuditStore((s) => s.rerunLocalAudit);
   const mergeAiIssues = useAuditStore((s) => s.mergeAiIssues);
   const updateRecordText = useAuditStore((s) => s.updateRecordText);
   const undoRecordText = useAuditStore((s) => s.undoRecordText);
@@ -37,6 +66,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
   const ignoreIssue = useAuditStore((s) => s.ignoreIssue);
   const reopenIssue = useAuditStore((s) => s.reopenIssue);
   const fixAllMechanicalIssues = useAuditStore((s) => s.fixAllMechanicalIssues);
+  const markRecordCopied = useAuditStore((s) => s.markRecordCopied);
   const clearSession = useAuditStore((s) => s.clearSession);
 
   const setToast = useUiStore((s) => s.setToast);
@@ -47,8 +77,19 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
 
   const [isParsing, setIsParsing] = useState(false);
   const [isRunningAi, setIsRunningAi] = useState(false);
+  const [busyAiFixRecordId, setBusyAiFixRecordId] = useState<string | null>(null);
 
-  const auditOptions = useMemo(() => ({ gradeLevel, customRules }), [gradeLevel, customRules]);
+  const auditOptions = useMemo(
+    () => ({ gradeLevel, customRules, auditConsistencyRules, curriculum }),
+    [gradeLevel, customRules, auditConsistencyRules, curriculum],
+  );
+
+  // 커스텀 금지어/표기 통일 규칙/교육과정 변경 시 열려있는 일람표 자동 재검수
+  useEffect(() => {
+    if (sheet) {
+      rerunLocalAudit(auditOptions);
+    }
+  }, [auditOptions, rerunLocalAudit, sheet]);
 
   const notifyLoaded = useCallback(
     (studentCount: number, recordCount: number, strippedPii: string[]) => {
@@ -104,6 +145,33 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
     },
     [auditOptions, loadParsedSheet, notifyLoaded, setToast],
   );
+
+  const handleUploadBaselineFile = useCallback(
+    async (file: File) => {
+      setIsParsing(true);
+      try {
+        const parsed = await parseSummaryFile(file);
+        const res = loadBaselineSheet(parsed, auditOptions);
+        setToast({
+          type: 'success',
+          message: `1학기 비교 완료: ${res.matchedCount}개 항목 대조 (1학기 복붙 의심 ${res.copyPasteCount}건 · 개인정보 즉시 폐기)`,
+        });
+      } catch (err) {
+        setToast({
+          type: 'error',
+          message: err instanceof Error ? err.message : '1학기 비교 파일을 읽지 못했습니다.',
+        });
+      } finally {
+        setIsParsing(false);
+      }
+    },
+    [auditOptions, loadBaselineSheet, setToast],
+  );
+
+  const handleClearBaseline = useCallback(() => {
+    clearBaselineSheet(auditOptions);
+    setToast({ type: 'info', message: '1학기 비교 기준 일람표를 메모리에서 해제했습니다.' });
+  }, [auditOptions, clearBaselineSheet, setToast]);
 
   const handleLoadDemo = useCallback(() => {
     const demo = buildDemoSummarySheet();
@@ -236,13 +304,152 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
     [auditOptions, fixAllMechanicalIssues, setToast],
   );
 
+  const handleRunStudentCrossAudit = useCallback(async () => {
+    if (!config.apiKey.trim()) {
+      setToast({
+        type: 'info',
+        message: '학생 단위 교차 일관성 AI 검수를 실행하려면 먼저 Gemini API 키를 연결해주세요.',
+      });
+      setShowApiKeyModal(true);
+      return;
+    }
+
+    const signal = startAbortable();
+    setIsRunningAi(true);
+    setProgress({
+      active: true,
+      label: '학생 단위 교차 일관성 AI 검수 중... (개인정보 제외)',
+      current: 0,
+      total: 1,
+    });
+
+    try {
+      const result = await runStudentCrossConsistencyAudit({
+        config: { ...config, signal },
+        gradeLevel,
+        records,
+        onProgress: (done, total, streamPreview) =>
+          setProgress({
+            active: true,
+            label: `학생 단위 교차 일관성 AI 검수 중... (${done}/${total}명 · 개인정보 제외)`,
+            current: done,
+            total: Math.max(1, total),
+            streamPreview,
+          }),
+      });
+
+      if (result.auditedRecordIds.length === 0) {
+        setToast({
+          type: 'info',
+          message: '2개 이상 영역을 가진 교차 검수 대상 학생이 없습니다.',
+        });
+        return;
+      }
+
+      mergeAiIssues(result.auditedRecordIds, result.issues);
+      setToast({
+        type: result.failedStudentCount > 0 ? 'info' : 'success',
+        message: `학생 교차 일관성 AI 검수 완료! 영역 간 모순·중복 ${result.issues.length}건을 발견했습니다.`,
+      });
+    } catch (err) {
+      setToast({
+        type: isAbortError(err) ? 'info' : 'error',
+        message: isAbortError(err)
+          ? '학생 교차 AI 검수를 중단했습니다.'
+          : err instanceof Error
+            ? err.message
+            : '학생 교차 AI 검수 중 오류가 발생했습니다.',
+      });
+    } finally {
+      clearAbort();
+      setIsRunningAi(false);
+      setProgress({ active: false, label: '', current: 0, total: 0 });
+    }
+  }, [
+    clearAbort,
+    config,
+    gradeLevel,
+    mergeAiIssues,
+    records,
+    setProgress,
+    setShowApiKeyModal,
+    setToast,
+    startAbortable,
+  ]);
+
+  const handleAiFixRecord = useCallback(
+    async (recordId: string, mode: AuditFixMode) => {
+      if (!config.apiKey.trim()) {
+        setToast({
+          type: 'info',
+          message: 'AI 원클릭 교정을 실행하려면 먼저 Gemini API 키를 연결해주세요.',
+        });
+        setShowApiKeyModal(true);
+        return;
+      }
+      const target = records.find((r) => r.id === recordId);
+      if (!target || !target.currentText.trim()) return;
+
+      const openIssues = issues.filter((i) => i.recordId === recordId && i.status === 'open');
+      const maskedText = maskPromptPii(target.currentText);
+      const effectiveGrade = gradeLevel ?? 5;
+
+      setBusyAiFixRecordId(recordId);
+      try {
+        const fixed = await runNeisAuditFix({
+          config,
+          gradeLevel: effectiveGrade,
+          text: maskedText,
+          mode,
+          byteLimit: target.byteLimit,
+          warnings: mode === 'sanitize' ? checkNeisWarnings(maskedText, customRules) : undefined,
+          issueReasons:
+            mode === 'proofread'
+              ? openIssues.map((i) => `[${i.title}] ${i.message}`)
+              : undefined,
+          areaLabel: target.areaLabel,
+        });
+        updateRecordText(recordId, fixed, auditOptions);
+        const msgMap: Record<AuditFixMode, string> = {
+          shorten: '바이트 기준에 맞춰 문장을 축약했습니다.',
+          sanitize: 'NEIS 유의 표현을 안전한 생기부 문체로 순화했습니다.',
+          dedup: '타 학생과 겹치지 않도록 표현을 다변화했습니다.',
+          coach: '구체적인 행동·과정 중심으로 문장을 보강했습니다.',
+          proofread: '지적된 문법·종결어미·오류 사항을 AI로 교정했습니다.',
+        };
+        setToast({ type: 'success', message: `${target.studentNo}번 ${target.areaLabel}: ${msgMap[mode]}` });
+      } catch (err) {
+        setToast({
+          type: 'error',
+          message: `AI 교정 실패: ${err instanceof Error ? err.message : '알 수 없는 오류'}`,
+        });
+      } finally {
+        setBusyAiFixRecordId(null);
+      }
+    },
+    [
+      auditOptions,
+      config,
+      customRules,
+      gradeLevel,
+      issues,
+      records,
+      setShowApiKeyModal,
+      setToast,
+      updateRecordText,
+    ],
+  );
+
   const handleCopyText = useCallback(
-    async (text: string, label: string) => {
+    async (text: string, label: string, recordId?: string) => {
       if (!text.trim()) {
         setToast({ type: 'error', message: '복사할 내용이 없습니다.' });
         return;
       }
       const ok = await copyToClipboard(text);
+      if (ok && recordId) {
+        markRecordCopied(recordId);
+      }
       setToast({
         type: ok ? 'success' : 'error',
         message: ok
@@ -250,7 +457,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
           : '복사에 실패했습니다.',
       });
     },
-    [setToast],
+    [markRecordCopied, setToast],
   );
 
   const handleExportChecklist = useCallback(async () => {
@@ -274,11 +481,16 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
   return {
     isParsing,
     isRunningAi,
+    busyAiFixRecordId,
     handleFileUpload,
+    handleUploadBaselineFile,
+    handleClearBaseline,
     handlePasteImport,
     handleLoadDemo,
     handleRemapColumns,
     handleRunAiAudit,
+    handleRunStudentCrossAudit,
+    handleAiFixRecord,
     handleFixAllMechanical,
     handleUpdateText: (recordId: string, nextText: string) =>
       updateRecordText(recordId, nextText, auditOptions),

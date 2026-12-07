@@ -106,6 +106,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           sanitize: '유의어 순화',
           dedup: '중복 해소',
           coach: '품질 코칭 구체화',
+          proofread: 'AI 문법·내용 교정',
         };
         pushSentenceHistory(extra?.historyKey || auditKey, text, labelMap[mode]);
         apply(fixed);
@@ -114,6 +115,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           sanitize: '기재 유의 표현을 안전한 생기부 문체로 순화했습니다.',
           dedup: '다른 학생과 겹치지 않도록 표현을 재작성했습니다.',
           coach: '구체적 행동·과정 중심으로 문장을 한 단계 업그레이드했습니다.',
+          proofread: '지적된 문법·종결어미·오류 사항을 교정했습니다.',
         };
         setToast({ type: 'success', message: msgMap[mode] });
       } catch (err) {

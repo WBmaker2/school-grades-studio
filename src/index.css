@@ -363,3 +363,25 @@ html.dark .audit-issue-info {
   background-color: rgba(56, 189, 248, 0.22);
   text-decoration-color: #38bdf8;
 }
+
+/* 결재·교차검토용 검수 완료 요약 확인서 인쇄 전용 스타일 */
+@media print {
+  body > #root > div > header,
+  body > #root > div > main {
+    display: none !important;
+  }
+  dialog:modal {
+    position: static;
+    max-width: 100%;
+    max-height: none;
+    margin: 0;
+    box-shadow: none;
+  }
+  dialog::backdrop {
+    display: none;
+  }
+  .audit-print-sheet {
+    color: #0f172a;
+    background: #ffffff;
+  }
+}

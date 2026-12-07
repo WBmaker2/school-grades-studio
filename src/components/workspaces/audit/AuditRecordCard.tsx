@@ -6,12 +6,14 @@ import {
   Edit3,
   EyeOff,
   GitCompare,
+  Loader2,
   RotateCcw,
   Sparkles,
   Undo2,
   Wand2,
 } from 'lucide-react';
 import type { AuditIssue, AuditIssueCategory, SummarySheetRecord } from '../../../types/audit';
+import type { AuditFixMode } from '../../../types/neis';
 import { getNeisByteLength } from '../../../utils/neis';
 import { computeCharAwareDiff } from '../../../utils/summaryAutoFix';
 import { calculateRows } from '../../../utils/text';
@@ -50,6 +52,10 @@ interface AuditRecordCardProps {
   showWhitespaceMarkers: boolean;
   canUndo: boolean;
   isRunningAi: boolean;
+  isBusyAiFix?: boolean;
+  isCopied?: boolean;
+  isFocused?: boolean;
+  baselineText?: string;
   onUpdateText: (nextText: string) => void;
   onUndo: () => void;
   onRestoreOriginal: () => void;
@@ -58,6 +64,7 @@ interface AuditRecordCardProps {
   onReopenIssue: (issueId: string) => void;
   onFixRecordMechanical: () => void;
   onRunAiSingle: () => void;
+  onAiFixRecord: (mode: AuditFixMode) => void;
   onCopy: () => void;
 }
 
@@ -67,6 +74,10 @@ export function AuditRecordCard({
   showWhitespaceMarkers,
   canUndo,
   isRunningAi,
+  isBusyAiFix = false,
+  isCopied = false,
+  isFocused = false,
+  baselineText,
   onUpdateText,
   onUndo,
   onRestoreOriginal,
@@ -75,9 +86,11 @@ export function AuditRecordCard({
   onReopenIssue,
   onFixRecordMechanical,
   onRunAiSingle,
+  onAiFixRecord,
   onCopy,
 }: AuditRecordCardProps) {
   const [mode, setMode] = useState<'view' | 'edit' | 'diff'>('view');
+  const [showBaseline, setShowBaseline] = useState(false);
   const [draft, setDraft] = useState(record.currentText);
 
   const openIssues = useMemo(() => issues.filter((i) => i.status === 'open'), [issues]);
@@ -88,6 +101,31 @@ export function AuditRecordCard({
   const byteLen = getNeisByteLength(record.currentText);
   const isOverByte = byteLen > record.byteLimit;
 
+  const hasNeisForbidden = openIssues.some(
+    (i) => i.ruleCode.startsWith('NEIS_') || i.ruleCode === 'PII_IN_BODY',
+  );
+  const hasDuplicate = openIssues.some((i) => i.ruleCode === 'CROSS_STUDENT_DUPLICATE');
+  const hasGrammarOrEnding = openIssues.some(
+    (i) =>
+      i.ruleCode === 'NON_NOMINAL_ENDING' ||
+      i.category === 'grammar' ||
+      i.category === 'content',
+  );
+
+  // 상황에 맞는 최우선 원클릭 AI 교정 액션 1개 추천
+  const quickAiAction: { mode: AuditFixMode; label: string } | null =
+    !record.isTransfer && record.currentText.trim().length > 0
+      ? isOverByte
+        ? { mode: 'shorten', label: 'AI 바이트 축약' }
+        : hasNeisForbidden
+          ? { mode: 'sanitize', label: 'AI 금지어 순화' }
+          : hasDuplicate
+            ? { mode: 'dedup', label: 'AI 표현 다변화' }
+            : hasGrammarOrEnding
+              ? { mode: 'proofread', label: 'AI 문법·어미 교정' }
+              : null
+      : null;
+
   const diffChunks = useMemo(
     () => (mode === 'diff' && isEdited ? computeCharAwareDiff(record.originalText, record.currentText) : []),
     [isEdited, mode, record.currentText, record.originalText],
@@ -96,16 +134,21 @@ export function AuditRecordCard({
   const hasError = openIssues.some((i) => i.severity === 'error');
   const hasWarn = openIssues.some((i) => i.severity === 'warn');
 
-  const borderTone = hasError
-    ? 'border-rose-200 dark:border-rose-900/70'
-    : hasWarn
-      ? 'border-amber-200 dark:border-amber-900/70'
-      : isEdited
-        ? 'border-emerald-200 dark:border-emerald-900/70'
-        : 'border-slate-200 dark:border-slate-800';
+  const borderTone = isFocused
+    ? 'border-teal-500 ring-2 ring-teal-400/50 dark:border-teal-400'
+    : hasError
+      ? 'border-rose-200 dark:border-rose-900/70'
+      : hasWarn
+        ? 'border-amber-200 dark:border-amber-900/70'
+        : isEdited
+          ? 'border-emerald-200 dark:border-emerald-900/70'
+          : 'border-slate-200 dark:border-slate-800';
 
   return (
-    <article className={`studio-card rounded-2xl border p-4 space-y-3 transition-colors ${borderTone}`}>
+    <article
+      id={`audit-card-${record.id}`}
+      className={`studio-card rounded-2xl border p-4 space-y-3 transition-all ${borderTone}`}
+    >
       {/* 카드 헤더 */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-700/70">
         <div className="flex flex-wrap items-center gap-2">
@@ -115,6 +158,11 @@ export function AuditRecordCard({
           <span className="px-2.5 py-0.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 text-xs font-extrabold">
             {record.areaLabel}
           </span>
+          {record.achievementLevel && (
+            <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold">
+              성취도: {record.achievementLevel}
+            </span>
+          )}
           {record.isTransfer && (
             <span className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
               전출/학적변동
@@ -160,16 +208,43 @@ export function AuditRecordCard({
             </button>
           )}
 
+          {quickAiAction && (
+            <button
+              type="button"
+              disabled={isRunningAi || isBusyAiFix}
+              onClick={() => onAiFixRecord(quickAiAction.mode)}
+              className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-45 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="이 항목의 핵심 오류를 AI로 즉시 교정합니다"
+            >
+              {isBusyAiFix ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+              <span>{isBusyAiFix ? '교정 중...' : quickAiAction.label}</span>
+            </button>
+          )}
+
           {!record.isTransfer && record.currentText.trim().length > 0 && (
             <button
               type="button"
-              disabled={isRunningAi}
+              disabled={isRunningAi || isBusyAiFix}
               onClick={onRunAiSingle}
               className="px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-200 font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
               title="이 항목만 AI 내용·문법 심층 검수"
             >
               <Sparkles size={12} />
               <span>AI 검수</span>
+            </button>
+          )}
+
+          {baselineText && (
+            <button
+              type="button"
+              onClick={() => setShowBaseline((v) => !v)}
+              className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${
+                showBaseline
+                  ? 'bg-indigo-700 text-white border-indigo-700'
+                  : 'border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
+              }`}
+            >
+              <span>1학기 원문</span>
             </button>
           )}
 
@@ -238,13 +313,28 @@ export function AuditRecordCard({
           <button
             type="button"
             onClick={onCopy}
-            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 font-bold inline-flex items-center gap-1 cursor-pointer"
+            className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer ${
+              isCopied
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900'
+            }`}
           >
-            <Copy size={12} />
-            <span>복사</span>
+            {isCopied ? <Check size={12} /> : <Copy size={12} />}
+            <span>{isCopied ? '복사됨' : '복사'}</span>
           </button>
         </div>
       </div>
+
+      {showBaseline && baselineText && (
+        <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800 px-3 py-2 text-xs space-y-1">
+          <p className="font-extrabold text-indigo-800 dark:text-indigo-200">
+            1학기 기준 일람표 원문 (비교용)
+          </p>
+          <p className="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+            {baselineText}
+          </p>
+        </div>
+      )}
 
       {/* 본문 뷰어 / 편집기 / Diff */}
       {mode === 'edit' ? (

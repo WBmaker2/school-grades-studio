@@ -1,9 +1,11 @@
-import type { AuditIssue, SummarySheetRecord } from '../types/audit';
-import type { GradeLevel } from '../types/domain';
-import type { CustomNeisRule } from '../types/neis';
+import type { AuditIssue, PeerNameLeakFinding, SummarySheetRecord } from '../types/audit';
+import type { GradeCurriculumMap, GradeLevel } from '../types/domain';
+import type { AuditConsistencyRule, CustomNeisRule } from '../types/neis';
+import { buildSubjectKeywordIndex, matchCanonicalSubjectName } from './curriculumKeywordIndex';
 import { computeTextSimilarity, getMergedNeisRules, getNeisByteLength } from './neis';
 import { detectPromptPii } from './piiGuard';
-import { getCurrentSchoolYear, normalizeCell } from './text';
+import { compareSemesterSheets } from './semesterCompare';
+import { getCurrentSchoolYear } from './text';
 
 interface LocalTypoRule {
   regex: RegExp;
@@ -100,115 +102,49 @@ const COMMON_TYPO_RULES: LocalTypoRule[] = [
   },
 ];
 
-// 교과별 고유 키워드 사전 (오붙여넣기 휴리스틱용)
-const SUBJECT_SIGNATURE_KEYWORDS: Record<string, string[]> = {
-  수학: [
-    '분수',
-    '소수',
-    '도형',
-    '덧셈',
-    '뺄셈',
-    '곱셈',
-    '나눗셈',
-    '방정식',
-    '비율',
-    '약수',
-    '배수',
-    '넓이',
-    '부피',
-    '각도',
-    '그래프',
-    '연산',
-    '계산',
-    '규칙성',
-    '사칙연산',
-    '어림',
-  ],
-  음악: [
-    '리코더',
-    '단소',
-    '가창',
-    '합창',
-    '장단',
-    '가락',
-    '박자',
-    '제재곡',
-    '계이름',
-    '화음',
-    '악기',
-    '음정',
-    '연주',
-    '노래',
-    '국악',
-  ],
-  미술: [
-    '수채화',
-    '채색',
-    '명암',
-    '농담',
-    '조소',
-    '판화',
-    '데생',
-    '소묘',
-    '조형',
-    '구도',
-    '붓',
-    '물감',
-    '스케치',
-    '작품 감상',
-  ],
-  체육: [
-    '줄넘기',
-    '달리기',
-    '피구',
-    '티볼',
-    '배드민턴',
-    '뜀틀',
-    '매트 운동',
-    '체력',
-    '패스',
-    '드리블',
-    '심폐지구력',
-    '유연성',
-    '경쟁 활동',
-  ],
-  영어: [
-    '알파벳',
-    '파닉스',
-    '영어 대화',
-    '영단어',
-    '영어 문장',
-    '원어민',
-    '영어 노래',
-    '영어 챈트',
-    '역할극',
-    '어구',
-  ],
-  과학: [
-    '실험',
-    '관찰',
-    '현미경',
-    '용액',
-    '산과 염기',
-    '전기 회로',
-    '자석',
-    '태양계',
-    '날씨',
-    '생태계',
-    '화산',
-    '지층',
-    '식물의 구조',
-    '열의 이동',
-  ],
-};
+// 성취도(상/하) ↔ 서술 극성 모순 판별용 패턴
+const HIGH_PRAISE_PATTERNS = [
+  /매우\s*우수/,
+  /탁월/,
+  /완벽/,
+  /뛰어난\s*(이해|실력|능력|표현)/,
+  /스스로\s*척척/,
+  /깊이\s*있게\s*이해/,
+  /매우\s*정확하게/,
+];
 
-function detectCanonicalSubject(areaLabel: string): string | null {
-  const norm = normalizeCell(areaLabel);
-  for (const subject of Object.keys(SUBJECT_SIGNATURE_KEYWORDS)) {
-    if (norm.includes(subject)) return subject;
-  }
-  return null;
-}
+const SUPPORT_NEEDED_PATTERNS = [
+  /도움을\s*받아/,
+  /지도가\s*필요/,
+  /보충이\s*필요/,
+  /연습이\s*필요/,
+  /어려움을\s*겪/,
+  /다소\s*(부족|미흡|서툴)/,
+  /노력이\s*필요/,
+];
+
+// 같은 학생의 서로 다른 영역 간 행동 성향 모순 힌트 쌍
+const TRAIT_CONTRADICTION_PAIRS: Array<{
+  label: string;
+  lowPattern: RegExp;
+  highPattern: RegExp;
+}> = [
+  {
+    label: '발표 태도',
+    lowPattern: /(발표[에를]?\s*(소극적|주저|어려워|부끄러워)|발표\s*자신감이\s*부족)/,
+    highPattern: /(적극적으로\s*발표|발표를\s*주도|자신감\s*있게\s*발표)/,
+  },
+  {
+    label: '모둠 협력',
+    lowPattern: /(모둠\s*활동[에을]?\s*(소극적|어려움)|협동[이에]?\s*(어려움|미흡))/,
+    highPattern: /(모둠\s*활동을\s*주도|적극적으로\s*협력|협동심이\s*매우\s*우수)/,
+  },
+  {
+    label: '수업 집중도',
+    lowPattern: /(주의가\s*산만|집중[이을]?\s*(어려워|유지하기\s*어렵)|산만한\s*모습)/,
+    highPattern: /(항상\s*높은\s*집중력|매우\s*집중하여\s*수업|흔들림\s*없이\s*집중)/,
+  },
+];
 
 function makeIssueId(recordId: string, ruleCode: string, seq: number): string {
   return `${recordId}__${ruleCode}__${seq}`;
@@ -274,7 +210,11 @@ function checkUnbalancedPairs(text: string): string[] {
 export interface LocalAuditOptions {
   gradeLevel?: GradeLevel | null;
   customRules?: CustomNeisRule[];
+  auditConsistencyRules?: AuditConsistencyRule[];
   schoolYear?: number;
+  curriculum?: GradeCurriculumMap;
+  oneShotNameLeaks?: PeerNameLeakFinding[];
+  baselineRecords?: SummarySheetRecord[];
 }
 
 /**
@@ -286,9 +226,17 @@ export function runLocalSummaryAudit(
 ): AuditIssue[] {
   const issues: AuditIssue[] = [];
   const customRules = options.customRules ?? [];
+  const consistencyRules = options.auditConsistencyRules ?? [];
   const mergedNeisRules = getMergedNeisRules(customRules);
   const currentSchoolYear = options.schoolYear ?? getCurrentSchoolYear();
   const targetGrade = options.gradeLevel ?? null;
+  const subjectKeywordIndex = buildSubjectKeywordIndex(options.curriculum);
+  const oneShotLeaksByRecord = new Map<string, PeerNameLeakFinding[]>();
+  for (const leak of options.oneShotNameLeaks ?? []) {
+    const list = oneShotLeaksByRecord.get(leak.recordId) ?? [];
+    list.push(leak);
+    oneShotLeaksByRecord.set(leak.recordId, list);
+  }
 
   let seq = 0;
   const nextId = (recordId: string, ruleCode: string) => makeIssueId(recordId, ruleCode, ++seq);
@@ -824,13 +772,13 @@ export function runLocalSummaryAudit(
       }
     }
 
-    // 1-21. 교과 고유 키워드 불일치(과목 오붙여넣기 휴리스틱)
-    const canonicalSubject = detectCanonicalSubject(record.areaLabel);
+    // 1-21. 2022 개정 교육과정 전 교과 키워드 불일치(과목 오붙여넣기 휴리스틱)
+    const canonicalSubject = matchCanonicalSubjectName(record.areaLabel, subjectKeywordIndex);
     if (canonicalSubject && trimmed.length >= 25) {
-      const ownKeywords = SUBJECT_SIGNATURE_KEYWORDS[canonicalSubject] || [];
+      const ownKeywords = subjectKeywordIndex[canonicalSubject] || [];
       const ownHits = ownKeywords.filter((k) => text.includes(k));
       if (ownHits.length === 0) {
-        for (const [otherSubject, otherKeywords] of Object.entries(SUBJECT_SIGNATURE_KEYWORDS)) {
+        for (const [otherSubject, otherKeywords] of Object.entries(subjectKeywordIndex)) {
           if (otherSubject === canonicalSubject) continue;
           const otherHits = otherKeywords.filter((k) => text.includes(k));
           if (otherHits.length >= 2) {
@@ -848,6 +796,97 @@ export function runLocalSummaryAudit(
             });
             break;
           }
+        }
+      }
+    }
+
+    // 1-21-b. 성취도(상/하) ↔ 서술 내용 극성 모순 탐지
+    if (record.achievementTier && trimmed.length >= 20) {
+      const highPraiseHits = HIGH_PRAISE_PATTERNS.filter((re) => re.test(text)).length;
+      const supportHits = SUPPORT_NEEDED_PATTERNS.filter((re) => re.test(text)).length;
+      if (record.achievementTier === 'low' && highPraiseHits >= 2 && supportHits === 0) {
+        issues.push({
+          id: nextId(record.id, 'ACHIEVEMENT_TEXT_MISMATCH'),
+          recordId: record.id,
+          source: 'local',
+          category: 'content',
+          ruleCode: 'ACHIEVEMENT_TEXT_MISMATCH',
+          severity: 'error',
+          title: `성취도(${record.achievementLevel}) ↔ 서술 내용 모순 의심`,
+          message: `성취도는 '${record.achievementLevel}'이지만 서술 내용은 최상위 성취 표현 위주로 작성되어 있습니다. 다른 수준 학생의 문장을 잘못 붙여넣기했는지 확인하세요.`,
+          autoFixable: false,
+          status: 'open',
+        });
+      } else if (record.achievementTier === 'high' && supportHits >= 2 && highPraiseHits === 0) {
+        issues.push({
+          id: nextId(record.id, 'ACHIEVEMENT_TEXT_MISMATCH'),
+          recordId: record.id,
+          source: 'local',
+          category: 'content',
+          ruleCode: 'ACHIEVEMENT_TEXT_MISMATCH',
+          severity: 'error',
+          title: `성취도(${record.achievementLevel}) ↔ 서술 내용 모순 의심`,
+          message: `성취도는 '${record.achievementLevel}'이지만 서술 내용은 기초 보충·도움 필요 표현 위주입니다. 성취도와 서술 내용이 일치하는지 확인하세요.`,
+          autoFixable: false,
+          status: 'open',
+        });
+      }
+    }
+
+    // 1-21-c. 1회성 로컬 타 학생(및 본인) 실명 혼입 대조 결과 반영 (실명 원문 미보관, 마스킹만 표시)
+    const peerLeaks = oneShotLeaksByRecord.get(record.id) ?? [];
+    for (const leak of peerLeaks) {
+      // 원문이 수정되지 않았거나 해당 위치 길이가 유효할 때만 표시
+      if (record.currentText === record.originalText) {
+        const who =
+          leak.leakedStudentNo === record.studentNo
+            ? `본인(${leak.leakedStudentNo}번, ${leak.maskedName})`
+            : `다른 학생(${leak.leakedStudentNo}번, ${leak.maskedName})`;
+        issues.push({
+          id: nextId(record.id, 'PEER_NAME_IN_BODY'),
+          recordId: record.id,
+          source: 'local',
+          category: 'neis',
+          ruleCode: 'PEER_NAME_IN_BODY',
+          severity: 'error',
+          title: `학급 명부 실명 혼입 감지 (${leak.maskedName})`,
+          message: `본문에 ${who}의 성명과 일치하는 표기가 포함되어 있습니다. 복사·붙여넣기 과정에서 학생 이름이 남았는지 즉시 확인해 삭제하세요.`,
+          start: leak.start,
+          end: leak.end,
+          autoFixable: false,
+          status: 'open',
+        });
+      }
+    }
+
+    // 1-21-d. 동학년/학교 표기 통일 규칙 검사 (TERM_INCONSISTENCY)
+    for (const rule of consistencyRules) {
+      const preferred = rule.preferredTerm.trim();
+      if (!preferred) continue;
+      for (const variant of rule.variantTerms) {
+        const cleanVar = variant.trim();
+        if (!cleanVar || cleanVar === preferred) continue;
+        let from = 0;
+        while (from < text.length) {
+          const idx = text.indexOf(cleanVar, from);
+          if (idx === -1) break;
+          issues.push({
+            id: nextId(record.id, 'TERM_INCONSISTENCY'),
+            recordId: record.id,
+            source: 'local',
+            category: 'consistency',
+            ruleCode: 'TERM_INCONSISTENCY',
+            severity: 'warn',
+            title: `표기 통일 권장 ('${cleanVar}' → '${preferred}')`,
+            message: rule.tip || `동학년 권장 표기 '${preferred}'(으)로 통일하는 것을 권장합니다.`,
+            start: idx,
+            end: idx + cleanVar.length,
+            snippet: cleanVar,
+            suggestion: preferred,
+            autoFixable: false,
+            status: 'open',
+          });
+          from = idx + cleanVar.length;
         }
       }
     }
@@ -897,7 +936,25 @@ export function runLocalSummaryAudit(
         if (a.areaLabel === b.areaLabel) continue;
         if (a.currentText.trim().length < 20 || b.currentText.trim().length < 20) continue;
         const sim = computeTextSimilarity(a.currentText, b.currentText);
-        if (sim >= 0.85) {
+        const isCreativeVsBehavior =
+          (a.section === 'creative' && b.section === 'behavior') ||
+          (a.section === 'behavior' && b.section === 'creative');
+
+        if (isCreativeVsBehavior && sim >= 0.65) {
+          const pct = Math.round(sim * 100);
+          issues.push({
+            id: nextId(b.id, 'CREATIVE_BEHAVIOR_OVERLAP'),
+            recordId: b.id,
+            source: 'local',
+            category: 'neis',
+            ruleCode: 'CREATIVE_BEHAVIOR_OVERLAP',
+            severity: 'error',
+            title: `창체↔행발 중복 기재 의심 (${a.areaLabel}과 ${pct}% 유사)`,
+            message: `교육부 기재요령상 창의적 체험활동('${a.areaLabel}')과 행동특성 및 종합의견('${b.areaLabel}')에 동일한 내용을 중복 기재할 수 없습니다.`,
+            autoFixable: false,
+            status: 'open',
+          });
+        } else if (sim >= 0.85) {
           const pct = Math.round(sim * 100);
           issues.push({
             id: nextId(b.id, 'SAME_STUDENT_CROSS_AREA_DUP'),
@@ -912,6 +969,28 @@ export function runLocalSummaryAudit(
             status: 'open',
           });
         }
+      }
+    }
+
+    // 2-1-b. 같은 학생의 서로 다른 영역 간 행동 성향 모순 힌트
+    for (const pair of TRAIT_CONTRADICTION_PAIRS) {
+      const lowRec = studentRecords.find((r) => pair.lowPattern.test(r.currentText));
+      const highRec = studentRecords.find(
+        (r) => r.id !== lowRec?.id && pair.highPattern.test(r.currentText),
+      );
+      if (lowRec && highRec) {
+        issues.push({
+          id: nextId(highRec.id, 'STUDENT_TRAIT_CONTRADICTION_HINT'),
+          recordId: highRec.id,
+          source: 'local',
+          category: 'content',
+          ruleCode: 'STUDENT_TRAIT_CONTRADICTION_HINT',
+          severity: 'warn',
+          title: `영역 간 성향 모순 의심 (${pair.label}: ${lowRec.areaLabel} ↔ ${highRec.areaLabel})`,
+          message: `${highRec.studentNo}번 학생의 '${lowRec.areaLabel}' 서술과 '${highRec.areaLabel}' 서술에서 '${pair.label}' 관련 상반된 표현이 함께 발견되었습니다. 맥락상 자연스러운지 확인하세요.`,
+          autoFixable: false,
+          status: 'open',
+        });
       }
     }
   }
@@ -954,6 +1033,75 @@ export function runLocalSummaryAudit(
         });
       }
     }
+  }
+
+  // 3) 학급 내 자동 표기 흔들림 탐지 (예: '현장체험학습' 다수 vs '현장 체험 학습' 소수)
+  const COMMON_COMPOUND_BASES = [
+    '현장체험학습',
+    '학급자치회',
+    '독서토론회',
+    '진로체험활동',
+    '봉사활동',
+    '동아리활동',
+    '자율활동',
+    '안전교육',
+    '학교폭력예방',
+    '환경보호활동',
+  ];
+  for (const baseTerm of COMMON_COMPOUND_BASES) {
+    const spacedPattern = new RegExp(baseTerm.split('').join('\\s*'), 'g');
+    const variantCounts = new Map<string, number>();
+    const occurrences: Array<{ recordId: string; surface: string; start: number; end: number }> = [];
+
+    for (const r of records) {
+      if (!r.currentText.trim()) continue;
+      let match = spacedPattern.exec(r.currentText);
+      while (match !== null) {
+        const surface = match[0];
+        if (!/ {2,}/.test(surface)) {
+          variantCounts.set(surface, (variantCounts.get(surface) ?? 0) + 1);
+          occurrences.push({
+            recordId: r.id,
+            surface,
+            start: match.index,
+            end: match.index + surface.length,
+          });
+        }
+        match = spacedPattern.exec(r.currentText);
+      }
+    }
+
+    if (variantCounts.size >= 2) {
+      const sorted = [...variantCounts.entries()].sort((a, b) => b[1] - a[1]);
+      const [majoritySurface, majorityCount] = sorted[0];
+      if (majorityCount >= 2) {
+        for (const occ of occurrences) {
+          if (occ.surface === majoritySurface) continue;
+          issues.push({
+            id: nextId(occ.recordId, 'AUTO_TERM_DRIFT'),
+            recordId: occ.recordId,
+            source: 'local',
+            category: 'consistency',
+            ruleCode: 'AUTO_TERM_DRIFT',
+            severity: 'info',
+            title: `학급 내 띄어쓰기 표기 혼용 ('${occ.surface}' ↔ '${majoritySurface}')`,
+            message: `학급 전체에서 '${majoritySurface}'(${majorityCount}회)로 주로 기재되었으나 이 항목은 '${occ.surface}'로 표기되었습니다. 표기를 통일하면 완성도가 높아집니다.`,
+            start: occ.start,
+            end: occ.end,
+            snippet: occ.surface,
+            suggestion: majoritySurface,
+            autoFixable: false,
+            status: 'open',
+          });
+        }
+      }
+    }
+  }
+
+  // 4) 1학기 ↔ 2학기 비교 검수 (기준 일람표가 로드된 경우)
+  if (options.baselineRecords && options.baselineRecords.length > 0) {
+    const cmp = compareSemesterSheets(options.baselineRecords, records);
+    issues.push(...cmp.issues);
   }
 
   return issues;

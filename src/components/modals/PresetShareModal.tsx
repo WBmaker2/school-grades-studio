@@ -31,8 +31,10 @@ export function PresetShareModal() {
   const applyPresetPack = useWorkspaceStore((s) => s.applyPresetPack);
 
   const customRules = useSettingsStore((s) => s.customRules);
+  const auditConsistencyRules = useSettingsStore((s) => s.auditConsistencyRules);
   const customStandards = useSettingsStore((s) => s.customStandards);
   const mergeCustomRules = useSettingsStore((s) => s.mergeCustomRules);
+  const mergeAuditConsistencyRules = useSettingsStore((s) => s.mergeAuditConsistencyRules);
   const mergeCustomStandards = useSettingsStore((s) => s.mergeCustomStandards);
 
   const [tab, setTab] = useState<'export' | 'import'>('export');
@@ -41,6 +43,7 @@ export function PresetShareModal() {
   const [incStyle, setIncStyle] = useState(true);
   const [incCreative, setIncCreative] = useState(true);
   const [incRules, setIncRules] = useState(true);
+  const [incConsistencyRules, setIncConsistencyRules] = useState(true);
   const [incStandards, setIncStandards] = useState(true);
   const [generatedCode, setGeneratedCode] = useState('');
   const [copiedFlag, setCopiedFlag] = useState(false);
@@ -85,6 +88,7 @@ export function PresetShareModal() {
       includeWritingStyle: incStyle,
       includeCreativeEvents: incCreative,
       includeCustomRules: incRules,
+      includeAuditConsistencyRules: incConsistencyRules,
       includeCustomStandards: incStandards,
       subjectItems: subjectData.items,
       writingStyle,
@@ -92,6 +96,7 @@ export function PresetShareModal() {
       levelNames,
       creativeEvents: creativeData.selectedEvents,
       customRules,
+      auditConsistencyRules,
       customStandards,
     });
 
@@ -157,6 +162,9 @@ export function PresetShareModal() {
     applyPresetPack(decodedPack, mode);
     setShowLanding(false);
     if (decodedPack.customRules?.length) mergeCustomRules(decodedPack.customRules);
+    if (decodedPack.auditConsistencyRules?.length) {
+      mergeAuditConsistencyRules(decodedPack.auditConsistencyRules);
+    }
     if (decodedPack.customStandards?.length) mergeCustomStandards(decodedPack.customStandards);
     if (window.location.hash.startsWith('#preset=')) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -244,6 +252,11 @@ export function PresetShareModal() {
                   { checked: incStyle, set: setIncStyle, label: '문체 · 분량 프리셋' },
                   { checked: incCreative, set: setIncCreative, label: '자율활동 행사 선택' },
                   { checked: incRules, set: setIncRules, label: `커스텀 금지어 (${customRules.length}개)` },
+                  {
+                    checked: incConsistencyRules,
+                    set: setIncConsistencyRules,
+                    label: `표기 통일 규칙 (${auditConsistencyRules.length}개)`,
+                  },
                   {
                     checked: incStandards,
                     set: setIncStandards,

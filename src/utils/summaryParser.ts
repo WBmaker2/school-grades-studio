@@ -1,11 +1,14 @@
 import type {
+  AchievementTier,
   AuditDomainSection,
   AuditFileFormat,
   ManualColumnMapping,
   ParsedSummarySheet,
+  PeerNameLeakFinding,
   SummaryDetectedLayout,
   SummarySheetRecord,
 } from '../types/audit';
+import { detectPeerNameLeakOneShot } from './summaryNameCrossCheck';
 import { normalizeCell } from './text';
 
 export type RawTableMatrix = string[][];
@@ -123,6 +126,120 @@ const BEHAVIOR_KEYWORDS = [
 ];
 
 const TRANSFER_REGEX = /(전출|면제|유예|자퇴|전학|결번)/;
+const ACHIEVEMENT_COL_KEYWORDS = ['성취도', '성취수준', '평가결과', '단계', '등급'];
+
+export function parseAchievementTier(raw: string): {
+  level: string;
+  tier: AchievementTier;
+} | null {
+  const clean = String(raw ?? '').trim();
+  const norm = normalizeCell(clean).toUpperCase();
+  if (!norm) return null;
+  if (norm === '매우잘함' || norm === '상' || norm === 'A' || norm === '수') {
+    return { level: clean, tier: 'high' };
+  }
+  if (norm === '잘함' || norm === '보통' || norm === '중' || norm === 'B' || norm === 'C' || norm === '우' || norm === '미') {
+    return { level: clean, tier: 'mid' };
+  }
+  if (norm === '노력요함' || norm === '하' || norm === 'D' || norm === 'E' || norm === '양' || norm === '가') {
+    return { level: clean, tier: 'low' };
+  }
+  return null;
+}
+
+function isAchievementHeader(header: string): boolean {
+  const parts = header
+    .split(/[-–/|>]/)
+    .map((p) => normalizeCell(p))
+    .filter(Boolean);
+  const leaf = parts[parts.length - 1] || normalizeCell(header);
+  return ACHIEVEMENT_COL_KEYWORDS.some((k) => leaf === k || leaf.endsWith(k));
+}
+
+function extractSubjectPrefix(header: string): string {
+  const first = header.split(/[-–/|>\s]/)[0] || header;
+  return normalizeCell(first);
+}
+
+/**
+ * PDF 페이지 경계에서 문장이 끊겨 다음 페이지로 이어진 조각을 자동 병합
+ */
+export function mergePdfPageBoundaryFragments(
+  pageLineGroups: string[][],
+): { lines: string[]; mergedCount: number } {
+  const merged: string[] = [];
+  let mergedCount = 0;
+
+  for (let p = 0; p < pageLineGroups.length; p++) {
+    const lines = pageLineGroups[p];
+    for (let i = 0; i < lines.length; i++) {
+      const cur = lines[i];
+      const curTrim = cur.trim();
+      if (!curTrim) continue;
+
+      if (i === 0 && p > 0 && merged.length > 0) {
+        const prev = merged[merged.length - 1];
+        const prevTrim = prev.trimEnd();
+        const prevIncomplete =
+          prevTrim.length >= 12 &&
+          !/[.!?]$/.test(prevTrim) &&
+          !prev.includes('\t');
+        const curLooksLikeContinuation =
+          !cur.includes('\t') &&
+          !/^(?:번호\s*[:.]?\s*)?\d{1,2}\s*(?:번|\s+[가-힣]{2,4})/.test(curTrim) &&
+          !SUBJECT_KEYWORDS.some((k) => normalizeCell(curTrim) === k) &&
+          !CREATIVE_KEYWORDS.some((k) => normalizeCell(curTrim) === k) &&
+          !BEHAVIOR_KEYWORDS.some((k) => normalizeCell(curTrim) === k);
+
+        if (prevIncomplete && curLooksLikeContinuation) {
+          const sep = prev.endsWith(' ') || cur.startsWith(' ') ? '' : ' ';
+          merged[merged.length - 1] = `${prev}${sep}${cur}`;
+          mergedCount++;
+          continue;
+        }
+      }
+      merged.push(cur);
+    }
+  }
+  return { lines: merged, mergedCount };
+}
+
+/**
+ * PII 폐기 직전 파서 지역 메모리에서만 학급 번호->성명 매핑을 임시 추출 (외부 노출 금지)
+ */
+function extractTemporaryStudentNameMap(tables: RawTableMatrix[]): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const table of tables) {
+    let nameCol = -1;
+    let noCol = -1;
+    const scanRows = Math.min(5, table.length);
+    for (let r = 0; r < scanRows; r++) {
+      table[r].forEach((cell, cIdx) => {
+        const norm = normalizeCell(cell).toLowerCase();
+        if (nameCol === -1 && (norm === '성명' || norm === '이름' || norm === '학생명' || norm === '학생이름')) {
+          nameCol = cIdx;
+        }
+        if (noCol === -1 && STUDENT_NO_HEADERS.has(norm)) {
+          noCol = cIdx;
+        }
+      });
+    }
+    if (nameCol === -1) continue;
+    const effectiveNoCol = noCol >= 0 ? noCol : 0;
+    let lastNo = 0;
+    for (let r = 1; r < table.length; r++) {
+      const row = table[r] || [];
+      const parsedNo = parseStudentNo(row[effectiveNoCol] || '');
+      if (parsedNo !== null) lastNo = parsedNo;
+      if (lastNo === 0) continue;
+      const candidate = (row[nameCol] || '').trim();
+      if (/^[가-힣]{2,4}$/.test(candidate) && !map.has(lastNo)) {
+        map.set(lastNo, candidate);
+      }
+    }
+  }
+  return map;
+}
 const SCHOOL_NAME_REGEX = /[가-힣]{2,12}(?:초등학교|초교)/g;
 
 export function classifyAreaMeta(areaLabel: string): {
@@ -462,7 +579,7 @@ async function extractFromPdfFile(file: File): Promise<{
   const loadingTask = pdfjs.getDocument({ data, useSystemFonts: true });
   const pdf = await loadingTask.promise;
 
-  const pageLines: string[] = [];
+  const pageLineGroups: string[][] = [];
   let totalCharCount = 0;
   const strippedSet = new Set<string>();
   const warnings: string[] = [];
@@ -507,6 +624,7 @@ async function extractFromPdfFile(file: File): Promise<{
       }
     }
 
+    const thisPageCleaned: string[] = [];
     for (const lineTokens of lines) {
       lineTokens.sort((a, b) => a.x - b.x);
       let lineStr = '';
@@ -527,9 +645,18 @@ async function extractFromPdfFile(file: File): Promise<{
         lineStr += cur.str;
       }
       if (lineStr.trim().length > 0) {
-        pageLines.push(lineStr);
+        let cleaned = lineStr;
+        if (SCHOOL_NAME_REGEX.test(cleaned)) {
+          strippedSet.add('학교명 제거');
+          cleaned = cleaned.replace(SCHOOL_NAME_REGEX, '');
+        }
+        if (PDF_META_LINE_REGEX.test(cleaned.trim()) && cleaned.trim().length < 48) {
+          continue;
+        }
+        thisPageCleaned.push(cleaned);
       }
     }
+    pageLineGroups.push(thisPageCleaned);
   }
 
   if (totalCharCount < 15) {
@@ -538,18 +665,10 @@ async function extractFromPdfFile(file: File): Promise<{
     );
   }
 
-  // 메타/학교명 제거 및 성명 패턴 즉시 폐기
-  const cleanedLines: string[] = [];
-  for (const rawLine of pageLines) {
-    let line = rawLine;
-    if (SCHOOL_NAME_REGEX.test(line)) {
-      strippedSet.add('학교명 제거');
-      line = line.replace(SCHOOL_NAME_REGEX, '');
-    }
-    if (PDF_META_LINE_REGEX.test(line.trim()) && line.trim().length < 48) {
-      continue;
-    }
-    cleanedLines.push(line);
+  // 페이지 경계에서 문장이 끊긴 조각 자동 병합
+  const { lines: cleanedLines, mergedCount } = mergePdfPageBoundaryFragments(pageLineGroups);
+  if (mergedCount > 0) {
+    warnings.push(`PDF 페이지 경계에서 이어진 문장 ${mergedCount}건을 자동으로 병합했습니다.`);
   }
 
   // 탭으로 나뉜 표 형태가 다수라면 테이블 매트릭스로도 구성
@@ -872,6 +991,14 @@ function buildRecordsFromTable(
     manual?.layout === 'long-table' ||
     (!manual && detectedAreaCol >= 0 && detectedContentCol >= 0);
 
+  const longAchievementCol = headers.findIndex(
+    (h, idx) =>
+      idx !== studentNoCol &&
+      idx !== detectedAreaCol &&
+      idx !== detectedContentCol &&
+      isAchievementHeader(h),
+  );
+
   const records: SummarySheetRecord[] = [];
 
   if (isLongTable && detectedAreaCol >= 0 && detectedContentCol >= 0) {
@@ -888,6 +1015,8 @@ function buildRecordsFromTable(
       const text = row[detectedContentCol] ?? '';
       const isTransfer =
         statusCol >= 0 && TRANSFER_REGEX.test(String(row[statusCol] || ''));
+      const ach =
+        longAchievementCol >= 0 ? parseAchievementTier(row[longAchievementCol] || '') : null;
       const meta = classifyAreaMeta(areaRaw);
       records.push({
         id: `t${tableIdx}_s${String(lastNo).padStart(2, '0')}_${r}`,
@@ -899,12 +1028,24 @@ function buildRecordsFromTable(
         currentText: text,
         aiAudited: false,
         isTransfer,
+        achievementLevel: ach?.level,
+        achievementTier: ach?.tier,
       });
     }
     return { records, layout: manual ? 'manual' : 'long-table' };
   }
 
-  // 2) Wide-matrix: 행=학생, 열=각 과목/영역
+  // 2) Wide-matrix: 행=학생, 열=각 과목/영역 (+ 동일 과목 성취도 열 페어링)
+  const achievementColBySubject = new Map<string, number>();
+  headers.forEach((h, idx) => {
+    if (isAchievementHeader(h)) {
+      const prefix = extractSubjectPrefix(h);
+      if (prefix && !ACHIEVEMENT_COL_KEYWORDS.includes(prefix)) {
+        achievementColBySubject.set(prefix, idx);
+      }
+    }
+  });
+
   const areaCols: number[] =
     manual?.selectedAreaCols ??
     headers
@@ -948,6 +1089,10 @@ function buildRecordsFromTable(
       const areaLabel = headers[colIdx] || `영역 ${colIdx + 1}`;
       const text = row[colIdx] ?? '';
       const meta = classifyAreaMeta(areaLabel);
+      const prefix = extractSubjectPrefix(areaLabel);
+      const pairedAchCol = achievementColBySubject.get(prefix);
+      const ach = pairedAchCol !== undefined ? parseAchievementTier(row[pairedAchCol] || '') : null;
+
       records.push({
         id: `t${tableIdx}_s${String(studentNo).padStart(2, '0')}_c${colIdx}`,
         studentNo,
@@ -958,6 +1103,8 @@ function buildRecordsFromTable(
         currentText: text,
         aiAudited: false,
         isTransfer,
+        achievementLevel: ach?.level,
+        achievementTier: ach?.tier,
       });
     }
   }
@@ -973,6 +1120,7 @@ function finalizeParsedSheet(params: {
   strippedPiiSummary: string[];
   sanitizedRawTables: RawTableMatrix[];
   parseWarnings: string[];
+  oneShotNameLeaks?: PeerNameLeakFinding[];
 }): ParsedSummarySheet {
   const areas = [...new Set(params.records.map((r) => r.areaLabel))];
   const studentSet = new Set(params.records.map((r) => r.studentNo));
@@ -986,20 +1134,264 @@ function finalizeParsedSheet(params: {
     strippedPiiSummary: params.strippedPiiSummary,
     sanitizedRawTables: params.sanitizedRawTables,
     parseWarnings: params.parseWarnings,
+    oneShotNameLeaks: params.oneShotNameLeaks ?? [],
   };
 }
 
+function decodeXlsTextBuffer(bytes: Uint8Array): string {
+  const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  const head = utf8.slice(0, 1024).toLowerCase();
+  const hasEucKrMeta = /charset\s*=\s*(?:euc-kr|ks_c_5601|cp949|ms949)/i.test(head);
+  const replacementCount = (utf8.match(/\uFFFD/g) || []).length;
+  if (hasEucKrMeta || replacementCount >= 3) {
+    try {
+      return new TextDecoder('euc-kr').decode(bytes);
+    } catch {
+      return utf8;
+    }
+  }
+  return utf8;
+}
+
+function extractRawTextFromHtmlCell(cell: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      parts.push(node.textContent ?? '');
+    } else if (node.nodeType === 1) {
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'br') {
+        parts.push('\n');
+        return;
+      }
+      if (tag === 'p' || tag === 'div') {
+        if (parts.length > 0 && !parts[parts.length - 1].endsWith('\n')) {
+          parts.push('\n');
+        }
+      }
+      el.childNodes.forEach(walk);
+    }
+  };
+  cell.childNodes.forEach(walk);
+  // HTML 줄바꿈 들여쓰기는 제거하되, 셀 내부의 실제 2칸 이상 공백은 보존
+  return parts
+    .join('')
+    .replace(/\r\n/g, '\n')
+    .replace(/^\n+|\n+$/g, '');
+}
+
+function parseHtmlTablesFromXls(htmlText: string): {
+  tables: RawTableMatrix[];
+  warnings: string[];
+} {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlText, 'text/html');
+  const tables: RawTableMatrix[] = [];
+  const warnings: string[] = [];
+  let mergedSeen = false;
+
+  Array.from(doc.getElementsByTagName('table')).forEach((tbl) => {
+    // 중첩 표 제외
+    if (tbl.parentElement?.closest('table')) return;
+    const rows = Array.from(tbl.querySelectorAll('tr')).filter((tr) => tr.closest('table') === tbl);
+    if (rows.length === 0) return;
+
+    const grid: string[][] = [];
+    const occupied = new Map<string, string>();
+
+    rows.forEach((tr, rIdx) => {
+      const cells = Array.from(tr.children).filter(
+        (el) => el.tagName === 'TD' || el.tagName === 'TH',
+      );
+      const rowOut: string[] = [];
+      let cIdx = 0;
+
+      const fillOccupied = () => {
+        while (occupied.has(`${rIdx}:${cIdx}`)) {
+          rowOut[cIdx] = occupied.get(`${rIdx}:${cIdx}`) ?? '';
+          cIdx++;
+        }
+      };
+
+      fillOccupied();
+      for (const td of cells) {
+        fillOccupied();
+        const rawText = extractRawTextFromHtmlCell(td);
+        const colspan = Math.max(1, parseInt(td.getAttribute('colspan') || '1', 10) || 1);
+        const rowspan = Math.max(1, parseInt(td.getAttribute('rowspan') || '1', 10) || 1);
+        if (colspan > 1 || rowspan > 1) mergedSeen = true;
+
+        for (let dr = 0; dr < rowspan; dr++) {
+          for (let dc = 0; dc < colspan; dc++) {
+            const targetR = rIdx + dr;
+            const targetC = cIdx + dc;
+            // 헤더(0~3행) 또는 번호/영역 열(0~1열)은 병합 마스터 값을 상속, 본문 셀은 중복 방지
+            const inheritedVal =
+              (dr === 0 && dc === 0) || targetR <= 3 || targetC <= 1 ? rawText : '';
+            if (dr === 0) {
+              rowOut[targetC] = inheritedVal;
+            } else {
+              occupied.set(`${targetR}:${targetC}`, inheritedVal);
+            }
+          }
+        }
+        cIdx += colspan;
+      }
+      fillOccupied();
+
+      if (rowOut.some((c) => (c || '').trim().length > 0)) {
+        grid.push(rowOut.map((c) => c ?? ''));
+      }
+    });
+
+    if (grid.length >= 2) {
+      tables.push(grid);
+    }
+  });
+
+  if (mergedSeen) {
+    warnings.push('NEIS HTML 엑셀(.xls)의 병합 셀 구조를 자동 보정했습니다.');
+  }
+  return { tables, warnings };
+}
+
+function parseSpreadsheetMlFromXls(xmlText: string): {
+  tables: RawTableMatrix[];
+  warnings: string[];
+} {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  const tables: RawTableMatrix[] = [];
+  const warnings: string[] = [];
+  let mergedSeen = false;
+
+  const worksheets = Array.from(doc.getElementsByTagName('Worksheet'));
+  const targetNodes = worksheets.length > 0 ? worksheets : [doc.documentElement];
+
+  for (const ws of targetNodes) {
+    const rows = Array.from(ws.getElementsByTagName('Row'));
+    const grid: string[][] = [];
+    const occupied = new Map<string, string>();
+
+    rows.forEach((rowEl, rIdx) => {
+      const rowOut: string[] = [];
+      let cIdx = 0;
+      const cells = Array.from(rowEl.getElementsByTagName('Cell'));
+
+      for (const cellEl of cells) {
+        const explicitIndex =
+          cellEl.getAttribute('ss:Index') || cellEl.getAttribute('Index');
+        if (explicitIndex) {
+          const targetIdx = Math.max(0, parseInt(explicitIndex, 10) - 1);
+          while (cIdx < targetIdx) {
+            rowOut[cIdx] = occupied.get(`${rIdx}:${cIdx}`) ?? '';
+            cIdx++;
+          }
+        }
+        while (occupied.has(`${rIdx}:${cIdx}`)) {
+          rowOut[cIdx] = occupied.get(`${rIdx}:${cIdx}`) ?? '';
+          cIdx++;
+        }
+
+        const dataEl = cellEl.getElementsByTagName('Data')[0];
+        const rawText = (dataEl?.textContent ?? cellEl.textContent ?? '').replace(/\r\n/g, '\n');
+        const mergeAcross = Math.max(
+          0,
+          parseInt(cellEl.getAttribute('ss:MergeAcross') || cellEl.getAttribute('MergeAcross') || '0', 10) || 0,
+        );
+        const mergeDown = Math.max(
+          0,
+          parseInt(cellEl.getAttribute('ss:MergeDown') || cellEl.getAttribute('MergeDown') || '0', 10) || 0,
+        );
+        if (mergeAcross > 0 || mergeDown > 0) mergedSeen = true;
+
+        for (let dr = 0; dr <= mergeDown; dr++) {
+          for (let dc = 0; dc <= mergeAcross; dc++) {
+            const targetR = rIdx + dr;
+            const targetC = cIdx + dc;
+            const val = (dr === 0 && dc === 0) || targetR <= 3 || targetC <= 1 ? rawText : '';
+            if (dr === 0) {
+              rowOut[targetC] = val;
+            } else {
+              occupied.set(`${targetR}:${targetC}`, val);
+            }
+          }
+        }
+        cIdx += mergeAcross + 1;
+      }
+
+      if (rowOut.some((c) => (c || '').trim().length > 0)) {
+        grid.push(rowOut.map((c) => c ?? ''));
+      }
+    });
+
+    if (grid.length >= 2) tables.push(grid);
+  }
+
+  if (mergedSeen) {
+    warnings.push('NEIS XML 엑셀(.xls)의 병합 셀 구조를 자동 보정했습니다.');
+  }
+  return { tables, warnings };
+}
+
 /**
- * 업로드된 NEIS 종합일람표 파일(.xlsx, .pdf, .hwpx, .docx, .csv)을 원문 공백 보존 + PII 즉시 폐기 방식으로 파싱
+ * NEIS .xls 파일 스니핑: HTML Table / Excel 2003 XML은 브라우저에서 직접 파싱하고,
+ * 순수 OLE2 BIFF8 바이너리만 .xlsx 변환 안내
+ */
+async function extractRawTablesFromXls(file: File): Promise<{
+  tables: RawTableMatrix[];
+  warnings: string[];
+}> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const isOle2Binary =
+    bytes.length >= 4 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0;
+
+  if (isOle2Binary) {
+    throw new Error(
+      '구형 바이너리 엑셀(.xls BIFF) 형식은 브라우저에서 직접 읽을 수 없습니다. Excel에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 저장한 뒤 업로드해주세요.',
+    );
+  }
+
+  const decoded = decodeXlsTextBuffer(bytes);
+  const head = decoded.slice(0, 2048).toLowerCase();
+
+  if (head.includes('<workbook') || head.includes('schemas-microsoft-com:office:spreadsheet')) {
+    const res = parseSpreadsheetMlFromXls(decoded);
+    if (res.tables.length > 0) return res;
+  }
+
+  if (head.includes('<table') || head.includes('<html') || head.includes('<!doctype') || head.includes('<tr')) {
+    const res = parseHtmlTablesFromXls(decoded);
+    if (res.tables.length > 0) return res;
+  }
+
+  // 탭 구분 텍스트가 .xls 확장자로 저장된 경우 폴백
+  if (decoded.includes('\t')) {
+    const tsv = parseRawTsvText(decoded);
+    if (tsv.length >= 2) {
+      return {
+        tables: [tsv],
+        warnings: ['탭 구분 형식의 .xls 파일을 자동으로 해석했습니다.'],
+      };
+    }
+  }
+
+  throw new Error(
+    '이 .xls 파일의 표 구조를 해석하지 못했습니다. Excel에서 .xlsx 형식으로 다시 저장한 뒤 업로드해주세요.',
+  );
+}
+
+/**
+ * 업로드된 NEIS 종합일람표 파일(.xlsx, .xls(HTML/XML), .pdf, .hwpx, .docx, .csv)을 원문 공백 보존 + PII 즉시 폐기 방식으로 파싱
  */
 export async function parseSummaryFile(file: File): Promise<ParsedSummarySheet> {
   const lower = file.name.toLowerCase();
 
-  if (lower.endsWith('.xls')) {
-    throw new Error(
-      '구형 엑셀(.xls) 형식은 브라우저에서 직접 읽을 수 없습니다. Excel에서 [다른 이름으로 저장 → Excel 통합 문서(.xlsx)]로 저장한 뒤 업로드해주세요.',
-    );
-  }
   if (lower.endsWith('.hwp')) {
     throw new Error(
       '구형 한글(.hwp) 바이너리 형식은 직접 읽을 수 없습니다. 한글에서 [다른 이름으로 저장 → 한글 문서(.hwpx) 또는 PDF(.pdf)]로 저장한 뒤 업로드해주세요.',
@@ -1015,6 +1407,11 @@ export async function parseSummaryFile(file: File): Promise<ParsedSummarySheet> 
   if (lower.endsWith('.xlsx')) {
     format = 'xlsx';
     const res = await extractRawTablesFromXlsx(file);
+    rawTables = res.tables;
+    warnings = res.warnings;
+  } else if (lower.endsWith('.xls')) {
+    format = 'xls';
+    const res = await extractRawTablesFromXls(file);
     rawTables = res.tables;
     warnings = res.warnings;
   } else if (lower.endsWith('.csv')) {
@@ -1040,15 +1437,19 @@ export async function parseSummaryFile(file: File): Promise<ParsedSummarySheet> 
     warnings = res.warnings;
   } else {
     throw new Error(
-      '지원하지 않는 파일 형식입니다. (.xlsx, .pdf, .hwpx, .docx, .csv 파일을 업로드해주세요)',
+      '지원하지 않는 파일 형식입니다. (.xlsx, .xls, .pdf, .hwpx, .docx, .csv 파일을 업로드해주세요)',
     );
   }
+
+  // 1회성 로컬 타 학생 이름 혼입 대조용 임시 맵 추출 (대조 직후 finally에서 즉시 파기)
+  const tempStudentNames = extractTemporaryStudentNameMap(rawTables);
 
   // 모든 테이블에서 PII 열(성명/주민번호/연락처 등) 로드 즉시 완전 폐기
   const { sanitizedTables, strippedSummary } = stripPiiColumnsImmediately(rawTables);
   const allStripped = [...new Set([...strippedSummary, ...extraStripped])];
 
   if (directRecords.length > 0 && sanitizedTables.length === 0) {
+    tempStudentNames.clear();
     return finalizeParsedSheet({
       fileName: file.name,
       format,
@@ -1071,6 +1472,9 @@ export async function parseSummaryFile(file: File): Promise<ParsedSummarySheet> 
     }
   });
 
+  // 1회성 로컬 대조 후 성명 원문 즉시 파기 (마스킹 결과만 유지)
+  const oneShotNameLeaks = detectPeerNameLeakOneShot(allRecords, tempStudentNames);
+
   if (allRecords.length === 0) {
     throw new Error(
       '파일에서 검수할 종합일람표 항목을 찾지 못했습니다. 표 헤더(번호·교과/영역)가 포함된 파일인지 확인하거나 [열 매핑 보정] 또는 직접 붙여넣기를 이용해주세요.',
@@ -1085,6 +1489,7 @@ export async function parseSummaryFile(file: File): Promise<ParsedSummarySheet> 
     strippedPiiSummary: allStripped,
     sanitizedRawTables: sanitizedTables,
     parseWarnings: warnings,
+    oneShotNameLeaks,
   });
 }
 
@@ -1098,8 +1503,10 @@ export function parseSummaryPaste(rawText: string, defaultArea = '붙여넣기 �
 
   if (rawText.includes('\t')) {
     const matrix = parseRawTsvText(rawText);
+    const tempStudentNames = extractTemporaryStudentNameMap([matrix]);
     const { sanitizedTables, strippedSummary } = stripPiiColumnsImmediately([matrix]);
     const built = buildRecordsFromTable(sanitizedTables[0] || [], 0);
+    const oneShotNameLeaks = detectPeerNameLeakOneShot(built.records, tempStudentNames);
     if (built.records.length > 0) {
       return finalizeParsedSheet({
         fileName: '직접 붙여넣기(표)',
@@ -1109,6 +1516,7 @@ export function parseSummaryPaste(rawText: string, defaultArea = '붙여넣기 �
         strippedPiiSummary: strippedSummary,
         sanitizedRawTables: sanitizedTables,
         parseWarnings: [],
+        oneShotNameLeaks,
       });
     }
   }

@@ -123,11 +123,13 @@ ${gradeLine}교사가 입력한 학생별·영역별 서술 문장을 정밀 검
 export function buildSafeBatchPayload(batch: SummarySheetRecord[]): Array<{
   recordId: string;
   areaLabel: string;
+  achievementLevel?: string;
   text: string;
 }> {
   return batch.map((rec) => ({
     recordId: rec.id,
     areaLabel: rec.areaLabel,
+    ...(rec.achievementLevel ? { achievementLevel: rec.achievementLevel } : {}),
     // 성명 열은 로드 시 이미 폐기되었으며, 본문 내 잔존 가능 PII도 외부 전송 전 이중 마스킹
     text: maskPromptPii(rec.currentText),
   }));
@@ -254,5 +256,104 @@ export async function runAiSummaryAudit(params: {
     auditedRecordIds: auditedIds,
     issues: collectedIssues,
     failedBatchCount,
+  };
+}
+
+/**
+ * 학생 1명 단위 교차 일관성 AI 심층 검수:
+ * 한 학생의 교과·창체·행발 전체를 묶어 영역 간 성향 모순, 성취도 불일치, 창체↔행발 중복 기재, 과목 오배치를 진단
+ */
+export async function runStudentCrossConsistencyAudit(params: {
+  config: GeminiRequestConfig;
+  gradeLevel?: GradeLevel | null;
+  records: SummarySheetRecord[];
+  onProgress?: (completedStudents: number, totalStudents: number, preview?: string) => void;
+}): Promise<{
+  auditedRecordIds: string[];
+  issues: AuditIssue[];
+  failedStudentCount: number;
+}> {
+  const { config, gradeLevel, records, onProgress } = params;
+  const byStudent = new Map<number, SummarySheetRecord[]>();
+  for (const r of records) {
+    if (r.isTransfer || !r.currentText.trim()) continue;
+    const list = byStudent.get(r.studentNo) ?? [];
+    list.push(r);
+    byStudent.set(r.studentNo, list);
+  }
+
+  // 영역이 2개 이상 있는 학생만 교차 검수 대상
+  const studentGroups = [...byStudent.entries()]
+    .filter(([, list]) => list.length >= 2)
+    .sort((a, b) => a[0] - b[0]);
+
+  if (studentGroups.length === 0) {
+    return { auditedRecordIds: [], issues: [], failedStudentCount: 0 };
+  }
+
+  const recordMap = new Map(records.map((r) => [r.id, r]));
+  const gradeLine = gradeLevel ? `대상 학년: 초등학교 ${gradeLevel}학년\n` : '';
+  const systemPrompt = `당신은 초등학교 생활기록부(NEIS 종합일람표) 학생 단위 교차 일관성 검수 전문가입니다.
+${gradeLine}동일 학생 1명의 모든 영역(교과·창의적 체험활동·행동특성 및 종합의견) 기록을 한꺼번에 읽고 **교차 모순 및 기재요령 위반만** JSON으로 보고하세요.
+
+[집중 검수 항목]
+1. 영역 간 성향·태도 모순 (category: "content"): 한 영역에서는 소극적/어려움을 서술하고 다른 영역에서는 이유 없이 정반대 성향을 단정적으로 서술한 경우
+2. 성취도 ↔ 서술 내용 불일치 (category: "content"): achievementLevel과 서술 수준이 명백히 어긋난 경우
+3. 창체 ↔ 행동특성 중복 기재 (category: "neis"): 창의적 체험활동과 행동특성 및 종합의견에 사실상 같은 활동 내용을 반복 서술한 경우
+4. 영역 오배치 (category: "content"): 특정 과목/영역 칸에 다른 영역 내용이 잘못 들어간 경우
+
+[오탐 방지]
+- 성장·변화 맥락이 자연스럽게 설명되어 있거나 과목 특성에 따른 정상적인 차이는 지적하지 마세요.
+- 문제가 없으면 issues를 빈 배열([])로 반환하세요.
+- snippet은 해당 recordId의 원문(text)에 그대로 존재하는 짧은 부분 문자열로 작성하세요.`;
+
+  const collectedIssues: AuditIssue[] = [];
+  const auditedIds: string[] = [];
+  let completedStudents = 0;
+  let failedStudentCount = 0;
+
+  onProgress?.(0, studentGroups.length);
+
+  await runWithConcurrency(
+    studentGroups,
+    async ([studentNo, groupRecords]) => {
+      const payload = {
+        studentNo,
+        entries: buildSafeBatchPayload(groupRecords),
+      };
+      const userQuery = `다음 ${studentNo}번 학생의 전체 영역(${groupRecords.length}개) 기록을 교차 검수하세요.\n\n${JSON.stringify(payload, null, 2)}`;
+      const response = await callGeminiJson<AiAuditResponse>(
+        {
+          ...config,
+          timeoutMs: config.timeoutMs ?? 45000,
+          onStreamDelta: (preview) => onProgress?.(completedStudents, studentGroups.length, preview),
+        },
+        userQuery,
+        systemPrompt,
+        SUMMARY_AUDIT_SCHEMA,
+        { includeGlobalEvalRules: false },
+      );
+
+      const mapped = mapAiResponseToIssues(response, recordMap);
+      collectedIssues.push(...mapped);
+      groupRecords.forEach((r) => auditedIds.push(r.id));
+      return mapped;
+    },
+    {
+      concurrency: 2,
+      minIntervalMs: 400,
+      signal: config.signal,
+      onItemSettled: (_idx, _val, err) => {
+        if (err) failedStudentCount++;
+        else completedStudents++;
+        onProgress?.(completedStudents, studentGroups.length);
+      },
+    },
+  );
+
+  return {
+    auditedRecordIds: auditedIds,
+    issues: collectedIssues,
+    failedStudentCount,
   };
 }

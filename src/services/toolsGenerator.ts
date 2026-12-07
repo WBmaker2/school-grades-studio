@@ -93,6 +93,8 @@ export async function runNeisAuditFix(params: {
   byteLimit?: number;
   warnings?: NeisWarning[];
   coachIssues?: CoachIssue[];
+  issueReasons?: string[];
+  areaLabel?: string;
   onStreamDelta?: (preview: string) => void;
 }): Promise<string> {
   const {
@@ -103,6 +105,8 @@ export async function runNeisAuditFix(params: {
     byteLimit = 1500,
     warnings = [],
     coachIssues = [],
+    issueReasons = [],
+    areaLabel,
     onStreamDelta,
   } = params;
   const gradePrompt = GRADE_LEVEL_PROMPTS[gradeLevel] || '';
@@ -122,6 +126,11 @@ export async function runNeisAuditFix(params: {
     const issueSummary = coachIssues.map((c) => `- [${c.category}] ${c.message}`).join('\n');
     systemPrompt = `당신은 초등학교 생활기록부 품질 코칭 전문가입니다. 원문의 의미와 성취 수준은 그대로 지키되, 추상적 상투어('열심히 함', '성실함' 등)를 줄이고 관찰 가능한 구체적인 학습 과정·행동 사례·성장 변화가 생생하게 드러나도록 문장을 한 단계 업그레이드하세요. 문장 호흡을 자연스럽게 다듬고 어미를 다양화하며 '~함.', '~임.', '~보임.' 등 명사형으로 끝내고 JSON 객체 { "result": "개선문" }으로 반환하세요.\n\n${gradePrompt}`;
     userQuery = `원문: "${text}"\n\n[품질 코칭 개선 포인트]\n${issueSummary || '- 구체적인 수업 장면과 행동 과정 중심으로 보강'}\n\n위 포인트를 반영해 자연스럽게 구체화해주세요.`;
+  } else if (mode === 'proofread') {
+    const reasonsText = issueReasons.map((r) => `- ${r}`).join('\n');
+    const areaLine = areaLabel ? `영역(과목): ${areaLabel}\n` : '';
+    systemPrompt = `당신은 초등학교 생활기록부(NEIS) 교정 전문가입니다. 원문의 원래 의미와 관찰 사실은 최대한 보존하되, 지적된 맞춤법·띄어쓰기·조사 호응·명사형 종결어미·문맥 오류만 정확하고 자연스럽게 수정하세요. 모든 문장은 '~함.', '~임.', '~보임.' 등 명사형 종결어미로 끝내고 JSON 객체 { "result": "교정문" }으로 반환하세요.\n\n${gradePrompt}`;
+    userQuery = `${areaLine}원문: "${text}"\n\n[수정해야 할 검수 지적 사항]\n${reasonsText || '- 맞춤법, 문법, 명사형 종결어미를 자연스럽게 교정'}\n\n위 지적 사항을 반영해 최소한으로 자연스럽게 교정해주세요.`;
   } else {
     systemPrompt = `당신은 초등학교 생기부 문장 전문가입니다. 학급 내 다른 학생과 표현이 겹치지 않도록 도입부 구조와 서술 어휘를 완전히 새롭게 바꾸어 재작성하세요. 핵심 의미와 수준은 유지하며 반드시 '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "재작성문" }으로 반환하세요.\n\n${gradePrompt}`;
     userQuery = `기존 문장: "${text}"\n도입부와 어휘가 겹치지 않는 새로운 표현으로 재작성하세요.`;

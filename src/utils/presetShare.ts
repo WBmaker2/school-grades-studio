@@ -5,7 +5,7 @@ import type {
   LevelMode,
   WritingStyleConfig,
 } from '../types/domain';
-import type { CustomNeisRule, PiiFinding } from '../types/neis';
+import type { AuditConsistencyRule, CustomNeisRule, PiiFinding } from '../types/neis';
 import { detectPromptPii } from './piiGuard';
 
 export interface PresetSubjectTemplate {
@@ -26,6 +26,7 @@ export interface TeacherPresetPackV1 {
   subjectTemplates?: PresetSubjectTemplate[];
   creativeEvents?: string[];
   customRules?: CustomNeisRule[];
+  auditConsistencyRules?: AuditConsistencyRule[];
   customStandards?: CustomCurriculumEntry[];
 }
 
@@ -36,6 +37,7 @@ export interface BuildPresetOptions {
   includeWritingStyle: boolean;
   includeCreativeEvents: boolean;
   includeCustomRules: boolean;
+  includeAuditConsistencyRules?: boolean;
   includeCustomStandards: boolean;
   subjectItems: EvalItem[];
   writingStyle: WritingStyleConfig;
@@ -43,6 +45,7 @@ export interface BuildPresetOptions {
   levelNames: Record<string, string>;
   creativeEvents: string[];
   customRules: CustomNeisRule[];
+  auditConsistencyRules?: AuditConsistencyRule[];
   customStandards: CustomCurriculumEntry[];
 }
 
@@ -74,6 +77,16 @@ export function buildTeacherPresetPack(opts: BuildPresetOptions): TeacherPresetP
   }
   if (opts.includeCustomRules && opts.customRules.length > 0) {
     pack.customRules = opts.customRules.map((r) => ({ ...r }));
+  }
+  if (
+    opts.includeAuditConsistencyRules &&
+    opts.auditConsistencyRules &&
+    opts.auditConsistencyRules.length > 0
+  ) {
+    pack.auditConsistencyRules = opts.auditConsistencyRules.map((r) => ({
+      ...r,
+      variantTerms: [...r.variantTerms],
+    }));
   }
   if (opts.includeCustomStandards && opts.customStandards.length > 0) {
     pack.customStandards = opts.customStandards.map((s) => ({
@@ -215,6 +228,23 @@ export function validatePresetPack(raw: unknown): TeacherPresetPackV1 {
         tip: String(r.tip || '').slice(0, 200),
       }))
       .filter((r) => Boolean(r.keyword.trim()));
+  }
+  if (Array.isArray(obj.auditConsistencyRules)) {
+    sanitized.auditConsistencyRules = obj.auditConsistencyRules
+      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+      .slice(0, 50)
+      .map((r, idx) => ({
+        id: String(r.id || `ac_${Date.now()}_${idx}`),
+        preferredTerm: String(r.preferredTerm || '').slice(0, 80),
+        variantTerms: Array.isArray(r.variantTerms)
+          ? r.variantTerms
+              .map((v) => String(v || '').trim().slice(0, 80))
+              .filter(Boolean)
+              .slice(0, 20)
+          : [],
+        tip: String(r.tip || '').slice(0, 200),
+      }))
+      .filter((r) => Boolean(r.preferredTerm.trim()) && r.variantTerms.length > 0);
   }
   if (Array.isArray(obj.customStandards)) {
     sanitized.customStandards = obj.customStandards

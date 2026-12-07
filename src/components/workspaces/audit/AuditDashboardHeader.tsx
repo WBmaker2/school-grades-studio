@@ -1,19 +1,25 @@
+import { useRef } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Award,
   Columns,
   Download,
+  FileDiff,
   FileSpreadsheet,
   FileText,
+  PictureInPicture2,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   Wand2,
+  X,
 } from 'lucide-react';
 import type { AuditIssue, ParsedSummarySheet, SummarySheetRecord } from '../../../types/audit';
 
 interface AuditDashboardHeaderProps {
   sheet: ParsedSummarySheet;
+  baselineSheet: ParsedSummarySheet | null;
   records: SummarySheetRecord[];
   issues: AuditIssue[];
   filteredRecordIds: string[];
@@ -21,15 +27,22 @@ interface AuditDashboardHeaderProps {
   onFixAllMechanical: () => void;
   onRunAiAll: () => void;
   onRunAiFiltered: () => void;
+  onRunStudentCrossAi: () => void;
+  onUploadBaselineFile: (file: File) => void;
+  onClearBaseline: () => void;
   onExportChecklist: () => void;
   onExportCorrectedExcel: () => void;
   onExportCorrectedHwpx: () => void;
+  onOpenPipCopy: (onlyEdited: boolean) => void;
+  onOpenCertificate: () => void;
+  isPipOpen: boolean;
   onOpenMapper: () => void;
   onClearSession: () => void;
 }
 
 export function AuditDashboardHeader({
   sheet,
+  baselineSheet,
   records,
   issues,
   filteredRecordIds,
@@ -37,12 +50,19 @@ export function AuditDashboardHeader({
   onFixAllMechanical,
   onRunAiAll,
   onRunAiFiltered,
+  onRunStudentCrossAi,
+  onUploadBaselineFile,
+  onClearBaseline,
   onExportChecklist,
   onExportCorrectedExcel,
   onExportCorrectedHwpx,
+  onOpenPipCopy,
+  onOpenCertificate,
+  isPipOpen,
   onOpenMapper,
   onClearSession,
 }: AuditDashboardHeaderProps) {
+  const baselineInputRef = useRef<HTMLInputElement>(null);
   const openIssues = issues.filter((i) => i.status === 'open');
   const errorCount = openIssues.filter((i) => i.severity === 'error').length;
   const warnCount = openIssues.filter((i) => i.severity === 'warn').length;
@@ -70,7 +90,45 @@ export function AuditDashboardHeader({
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+          <input
+            ref={baselineInputRef}
+            type="file"
+            accept=".xlsx,.xls,.pdf,.hwpx,.docx,.csv"
+            aria-label="1학기 비교 기준 종합일람표 업로드"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onUploadBaselineFile(f);
+              e.target.value = '';
+            }}
+          />
+          {baselineSheet ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 font-bold">
+              <FileDiff size={12} />
+              <span className="max-w-[140px] truncate" title={baselineSheet.fileName}>
+                1학기 비교 중
+              </span>
+              <button
+                type="button"
+                onClick={onClearBaseline}
+                aria-label="1학기 비교 해제"
+                className="hover:text-rose-600 cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => baselineInputRef.current?.click()}
+              className="px-2.5 py-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white/80 dark:bg-slate-900/60 hover:bg-indigo-50 text-indigo-800 dark:text-indigo-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="1학기 종합일람표를 올려 2학기 복붙 여부를 자동 대조합니다"
+            >
+              <FileDiff size={12} />
+              <span>1학기 비교</span>
+            </button>
+          )}
           {sheet.sanitizedRawTables.length > 0 && (
             <button
               type="button"
@@ -184,8 +242,21 @@ export function AuditDashboardHeader({
             className="px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
           >
             <Sparkles size={14} />
-            <span>2단계 AI 내용·문법 심층 검수 (전체)</span>
+            <span>2단계 AI 내용·문법 심층 검수</span>
           </button>
+
+          {sheet.areas.length >= 2 && (
+            <button
+              type="button"
+              onClick={onRunStudentCrossAi}
+              disabled={isRunningAi}
+              className="px-3 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-200 hover:bg-violet-100 disabled:opacity-45 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="학생 1명의 교과·창체·행발 전체를 묶어 영역 간 성향 모순·중복을 진단합니다"
+            >
+              <Sparkles size={13} />
+              <span>학생 교차 일관성 AI 검수</span>
+            </button>
+          )}
 
           {filteredRecordIds.length > 0 && filteredRecordIds.length < records.length && (
             <button
@@ -201,6 +272,32 @@ export function AuditDashboardHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenPipCopy(editedRecordCount > 0)}
+            className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+              isPipOpen
+                ? 'bg-teal-700 text-white border-teal-700'
+                : 'border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 hover:bg-teal-100 text-teal-800 dark:text-teal-200'
+            }`}
+            title="수정된 항목을 NEIS 창 위에 항상 띄워두고 1클릭으로 복사합니다"
+          >
+            <PictureInPicture2 size={13} />
+            <span>
+              미니 복사 창 {editedRecordCount > 0 ? `(수정본 ${editedRecordCount}건)` : `(전체 ${records.length}건)`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCertificate}
+            className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+            title="결재·동학년 교차검토용 익명 검수 완료 확인서를 출력하거나 PDF로 저장합니다"
+          >
+            <Award size={13} />
+            <span>검수 확인서 출력</span>
+          </button>
+
           <button
             type="button"
             onClick={onExportChecklist}

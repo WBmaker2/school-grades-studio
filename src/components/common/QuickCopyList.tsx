@@ -9,6 +9,7 @@ export interface QuickCopyItem {
   key: string;
   copyKey: string;
   studentNo: number;
+  areaLabel?: string;
   text: string;
 }
 

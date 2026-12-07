@@ -1,12 +1,19 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { useDocumentPip } from '../../../hooks/useDocumentPip';
 import { useSummaryAudit } from '../../../hooks/useSummaryAudit';
 import type { GeminiRequestConfig } from '../../../services/geminiClient';
 import { useAuditStore } from '../../../stores/useAuditStore';
+import { useUiStore } from '../../../stores/useUiStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import type { AuditIssue } from '../../../types/audit';
+import { PipQuickCopyPortal } from '../../common/PipQuickCopyPortal';
+import type { QuickCopyItem } from '../../common/QuickCopyList';
+import { AuditCertificateModal } from './AuditCertificateModal';
 import { AuditColumnMapperModal } from './AuditColumnMapperModal';
 import { AuditDashboardHeader } from './AuditDashboardHeader';
 import { AuditFilterBar } from './AuditFilterBar';
+import { AuditMatrixView } from './AuditMatrixView';
 import { AuditRecordCard } from './AuditRecordCard';
 import { AuditUploadPanel } from './AuditUploadPanel';
 
@@ -15,18 +22,29 @@ interface SummaryAuditWorkspaceProps {
 }
 
 export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
+  const gradeLevel = useWorkspaceStore((s) => s.gradeLevel);
   const sheet = useAuditStore((s) => s.sheet);
+  const baselineSheet = useAuditStore((s) => s.baselineSheet);
+  const baselineTextByRecordId = useAuditStore((s) => s.baselineTextByRecordId);
   const records = useAuditStore((s) => s.records);
   const issues = useAuditStore((s) => s.issues);
   const filters = useAuditStore((s) => s.filters);
   const showWhitespaceMarkers = useAuditStore((s) => s.showWhitespaceMarkers);
   const undoStack = useAuditStore((s) => s.undoStack);
+  const copiedRecordIds = useAuditStore((s) => s.copiedRecordIds);
   const setFilters = useAuditStore((s) => s.setFilters);
   const resetFilters = useAuditStore((s) => s.resetFilters);
   const toggleWhitespaceMarkers = useAuditStore((s) => s.toggleWhitespaceMarkers);
+  const markRecordCopied = useAuditStore((s) => s.markRecordCopied);
+  const setToast = useUiStore((s) => s.setToast);
 
   const audit = useSummaryAudit({ config });
+  const pip = useDocumentPip();
   const [mapperOpen, setMapperOpen] = useState(false);
+  const [certificateOpen, setCertificateOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'matrix'>('list');
+  const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null);
+  const [pipOnlyEdited, setPipOnlyEdited] = useState(true);
 
   const issuesByRecord = useMemo(() => {
     const map = new Map<string, AuditIssue[]>();
@@ -66,6 +84,45 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
 
   const filteredRecordIds = useMemo(() => filteredRecords.map((r) => r.id), [filteredRecords]);
 
+  const pipItems: QuickCopyItem[] = useMemo(() => {
+    const source = pipOnlyEdited
+      ? records.filter((r) => r.originalText !== r.currentText && r.currentText.trim().length > 0)
+      : records.filter((r) => !r.isTransfer && r.currentText.trim().length > 0);
+    return source.map((r) => ({
+      key: r.id,
+      copyKey: r.id,
+      studentNo: r.studentNo,
+      areaLabel: r.areaLabel,
+      text: r.currentText,
+    }));
+  }, [pipOnlyEdited, records]);
+
+  const handleOpenPipCopy = async (onlyEdited: boolean) => {
+    setPipOnlyEdited(onlyEdited);
+    const ok = await pip.openPip('종합일람표 수정본 미니 복사 창');
+    if (!ok) {
+      setToast({
+        type: 'error',
+        message: '미니 복사 창을 열지 못했습니다. 브라우저 팝업 차단을 허용해주세요.',
+      });
+    }
+  };
+
+  const handleJumpToRecord = (recordId: string) => {
+    resetFilters();
+    setViewMode('list');
+    setFocusedRecordId(recordId);
+    window.setTimeout(() => {
+      document.getElementById(`audit-card-${recordId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 60);
+    window.setTimeout(() => {
+      setFocusedRecordId((cur) => (cur === recordId ? null : cur));
+    }, 2400);
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-700/80">
@@ -93,6 +150,7 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
         <div className="space-y-4">
           <AuditDashboardHeader
             sheet={sheet}
+            baselineSheet={baselineSheet}
             records={records}
             issues={issues}
             filteredRecordIds={filteredRecordIds}
@@ -100,25 +158,44 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
             onFixAllMechanical={() => audit.handleFixAllMechanical(null)}
             onRunAiAll={() => audit.handleRunAiAudit()}
             onRunAiFiltered={() => audit.handleRunAiAudit(filteredRecordIds)}
+            onRunStudentCrossAi={() => void audit.handleRunStudentCrossAudit()}
+            onUploadBaselineFile={(file) => void audit.handleUploadBaselineFile(file)}
+            onClearBaseline={audit.handleClearBaseline}
             onExportChecklist={audit.handleExportChecklist}
             onExportCorrectedExcel={audit.handleExportCorrectedExcel}
             onExportCorrectedHwpx={audit.handleExportCorrectedHwpx}
+            onOpenPipCopy={(onlyEdited) => void handleOpenPipCopy(onlyEdited)}
+            onOpenCertificate={() => setCertificateOpen(true)}
+            isPipOpen={pip.isOpen}
             onOpenMapper={() => setMapperOpen(true)}
-            onClearSession={audit.handleClearSession}
+            onClearSession={() => {
+              pip.closePip();
+              audit.handleClearSession();
+            }}
           />
 
           <AuditFilterBar
             filters={filters}
             areas={sheet.areas}
             showWhitespaceMarkers={showWhitespaceMarkers}
+            viewMode={viewMode}
             totalCount={records.length}
             visibleCount={filteredRecords.length}
             onChangeFilters={setFilters}
             onResetFilters={resetFilters}
             onToggleWhitespaceMarkers={toggleWhitespaceMarkers}
+            onChangeViewMode={setViewMode}
           />
 
-          {filteredRecords.length === 0 ? (
+          {viewMode === 'matrix' ? (
+            <AuditMatrixView
+              records={records}
+              areas={sheet.areas}
+              issuesByRecord={issuesByRecord}
+              copiedRecordIds={copiedRecordIds}
+              onSelectRecord={handleJumpToRecord}
+            />
+          ) : filteredRecords.length === 0 ? (
             <div className="surface-subtle border rounded-2xl py-12 text-center space-y-2">
               <CheckCircle2 size={28} className="text-emerald-500 mx-auto" />
               <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
@@ -142,6 +219,10 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
                   showWhitespaceMarkers={showWhitespaceMarkers}
                   canUndo={(undoStack[rec.id]?.length ?? 0) > 0}
                   isRunningAi={audit.isRunningAi}
+                  isBusyAiFix={audit.busyAiFixRecordId === rec.id}
+                  isCopied={Boolean(copiedRecordIds[rec.id])}
+                  isFocused={focusedRecordId === rec.id}
+                  baselineText={baselineTextByRecordId[rec.id]}
                   onUpdateText={(next) => audit.handleUpdateText(rec.id, next)}
                   onUndo={() => audit.handleUndoText(rec.id)}
                   onRestoreOriginal={() => audit.handleRestoreOriginal(rec.id)}
@@ -150,17 +231,43 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
                   onReopenIssue={audit.handleReopenIssue}
                   onFixRecordMechanical={() => audit.handleFixAllMechanical([rec.id])}
                   onRunAiSingle={() => audit.handleRunAiAudit([rec.id])}
-                  onCopy={() => audit.handleCopyText(rec.currentText, `${rec.studentNo}번 ${rec.areaLabel}`)}
+                  onAiFixRecord={(mode) => void audit.handleAiFixRecord(rec.id, mode)}
+                  onCopy={() =>
+                    audit.handleCopyText(rec.currentText, `${rec.studentNo}번 ${rec.areaLabel}`, rec.id)
+                  }
                 />
               ))}
             </div>
           )}
+
+          <PipQuickCopyPortal
+            mountNode={pip.mountNode}
+            pipWindow={pip.pipWindow}
+            isFallbackPopup={pip.isFallbackPopup}
+            items={pipItems}
+            byteLimit={1500}
+            copiedIds={copiedRecordIds}
+            accentTone="teal"
+            title={pipOnlyEdited ? '수정본 미니 복사 창' : '종합일람표 미니 복사 창'}
+            onMarkCopied={markRecordCopied}
+            onClose={pip.closePip}
+          />
 
           <AuditColumnMapperModal
             open={mapperOpen}
             sheet={sheet}
             onClose={() => setMapperOpen(false)}
             onApply={audit.handleRemapColumns}
+          />
+
+          <AuditCertificateModal
+            open={certificateOpen}
+            sheet={sheet}
+            baselineSheet={baselineSheet}
+            records={records}
+            issues={issues}
+            gradeLevel={gradeLevel}
+            onClose={() => setCertificateOpen(false)}
           />
         </div>
       )}

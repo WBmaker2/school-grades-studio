@@ -43,5 +43,13 @@ describe('NEIS 종합일람표 검수 워크스페이스 UI', () => {
     // 5) '필수 수정' 필터 전환 동작 확인
     fireEvent.click(screen.getByRole('button', { name: '필수 수정' }));
     expect(screen.getByText(/과목 내용 불일치 의심/i)).toBeInTheDocument();
+
+    // 6) 학급 매트릭스 히트맵 뷰 전환 및 미니 복사 창 버튼 노출 확인
+    expect(screen.getByRole('button', { name: /미니 복사 창/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /학급 매트릭스/i }));
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    // 매트릭스 셀 클릭 시 카드 목록으로 자동 복귀
+    fireEvent.click(screen.getAllByRole('button', { name: /오류 \d+/i })[0]);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

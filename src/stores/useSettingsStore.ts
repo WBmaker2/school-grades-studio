@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { ApiKeyStorageMode, CustomCurriculumEntry } from '../types/domain';
-import type { CustomNeisRule } from '../types/neis';
+import type { AuditConsistencyRule, CustomNeisRule } from '../types/neis';
 import {
   loadApiKeyStorageMode,
   loadFavoriteStandards,
@@ -9,8 +9,10 @@ import {
   saveFavoriteStandards,
 } from '../utils/storage';
 import {
+  loadAuditConsistencyRulesAsync,
   loadCustomRulesAsync,
   loadCustomStandardsAsync,
+  saveAuditConsistencyRulesAsync,
   saveCustomRulesAsync,
   saveCustomStandardsAsync,
 } from '../utils/storageDb';
@@ -41,6 +43,7 @@ interface SettingsStoreState {
   apiKey: string;
   apiKeyMode: ApiKeyStorageMode;
   customRules: CustomNeisRule[];
+  auditConsistencyRules: AuditConsistencyRule[];
   customStandards: CustomCurriculumEntry[];
   favoriteStandards: string[];
   fontScale: FontScaleMode;
@@ -56,6 +59,10 @@ interface SettingsStoreState {
   removeCustomRule: (id: string) => void;
   mergeCustomRules: (rules: CustomNeisRule[]) => void;
 
+  addAuditConsistencyRule: (rule: Omit<AuditConsistencyRule, 'id'>) => void;
+  removeAuditConsistencyRule: (id: string) => void;
+  mergeAuditConsistencyRules: (rules: AuditConsistencyRule[]) => void;
+
   addCustomStandard: (entry: Omit<CustomCurriculumEntry, 'id'>) => void;
   removeCustomStandard: (id: string) => void;
   mergeCustomStandards: (entries: CustomCurriculumEntry[]) => void;
@@ -67,17 +74,19 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   apiKey: loadSavedApiKey(),
   apiKeyMode: loadApiKeyStorageMode(),
   customRules: [],
+  auditConsistencyRules: [],
   customStandards: [],
   favoriteStandards: loadFavoriteStandards(),
   fontScale: loadFontScale(),
   coachEnabled: loadCoachEnabled(),
 
   hydrateSettings: async () => {
-    const [rules, standards] = await Promise.all([
+    const [rules, consistencyRules, standards] = await Promise.all([
       loadCustomRulesAsync(),
+      loadAuditConsistencyRulesAsync(),
       loadCustomStandardsAsync(),
     ]);
-    set({ customRules: rules, customStandards: standards });
+    set({ customRules: rules, auditConsistencyRules: consistencyRules, customStandards: standards });
   },
 
   toggleFontScale: () => {
@@ -136,6 +145,37 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const next = [...get().customRules, ...toAdd];
     set({ customRules: next });
     void saveCustomRulesAsync(next);
+  },
+
+  addAuditConsistencyRule: (rule) => {
+    const next: AuditConsistencyRule[] = [
+      ...get().auditConsistencyRules,
+      { ...rule, id: `ac_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` },
+    ];
+    set({ auditConsistencyRules: next });
+    void saveAuditConsistencyRulesAsync(next).then(() =>
+      broadcastTabSync({ type: 'settings-updated' }),
+    );
+  },
+
+  removeAuditConsistencyRule: (id) => {
+    const next = get().auditConsistencyRules.filter((r) => r.id !== id);
+    set({ auditConsistencyRules: next });
+    void saveAuditConsistencyRulesAsync(next).then(() =>
+      broadcastTabSync({ type: 'settings-updated' }),
+    );
+  },
+
+  mergeAuditConsistencyRules: (incoming) => {
+    if (!incoming.length) return;
+    const existingKeys = new Set(
+      get().auditConsistencyRules.map((r) => r.preferredTerm.trim().toLowerCase()),
+    );
+    const toAdd = incoming.filter((r) => !existingKeys.has(r.preferredTerm.trim().toLowerCase()));
+    if (!toAdd.length) return;
+    const next = [...get().auditConsistencyRules, ...toAdd];
+    set({ auditConsistencyRules: next });
+    void saveAuditConsistencyRulesAsync(next);
   },
 
   addCustomStandard: (entry) => {
