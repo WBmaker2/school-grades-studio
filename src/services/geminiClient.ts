@@ -214,7 +214,8 @@ async function executeStructuredInteraction(
   signal?: AbortSignal,
   onStreamDelta?: (preview: string) => void,
   timeoutMs = 45000,
-): Promise<GeminiStructuredResponse> {
+  schema: Record<string, unknown> = STRUCTURED_SCHEMA,
+): Promise<string> {
   const rawText = await withRetry(
     async () => {
       // @google/genai SDK는 fetch_options.signal이 전달되면 자체 timeout_ms를 생략하므로
@@ -233,7 +234,7 @@ async function executeStructuredInteraction(
               response_format: {
                 type: 'text',
                 mime_type: 'application/json',
-                schema: STRUCTURED_SCHEMA,
+                schema,
               },
             },
             {
@@ -272,7 +273,7 @@ async function executeStructuredInteraction(
             response_format: {
               type: 'text',
               mime_type: 'application/json',
-              schema: STRUCTURED_SCHEMA,
+              schema,
             },
           },
           {
@@ -299,7 +300,63 @@ async function executeStructuredInteraction(
   if (!rawText) {
     throw new Error('AI 응답이 비어 있습니다. 다시 시도해주세요.');
   }
-  return parseJsonResponse(rawText);
+  return rawText;
+}
+
+function parseRawJsonObject<T>(rawText: string): T {
+  let jsonText = rawText.trim();
+  if (jsonText.startsWith('```json')) jsonText = jsonText.slice(7);
+  else if (jsonText.startsWith('```')) jsonText = jsonText.slice(3);
+  if (jsonText.endsWith('```')) jsonText = jsonText.slice(0, -3);
+  jsonText = jsonText.trim();
+
+  try {
+    return JSON.parse(jsonText) as T;
+  } catch {
+    const start = jsonText.indexOf('{');
+    const end = jsonText.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(jsonText.slice(start, end + 1)) as T;
+    }
+    throw new Error('AI JSON 응답을 해석하지 못했습니다. 다시 시도해주세요.');
+  }
+}
+
+export async function callGeminiJson<T>(
+  config: GeminiRequestConfig,
+  userQuery: string,
+  systemPrompt: string,
+  schema: Record<string, unknown>,
+  options?: { includeGlobalEvalRules?: boolean },
+): Promise<T> {
+  const trimmedKey = config.apiKey.trim();
+  if (!trimmedKey) {
+    throw new Error('Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.');
+  }
+
+  const ai = new GoogleGenAI({ apiKey: trimmedKey });
+  const includeGlobal = options?.includeGlobalEvalRules ?? true;
+  const finalSystemPrompt = includeGlobal ? `${systemPrompt}\n${GLOBAL_EVAL_RULES}` : systemPrompt;
+  const activeModel = FIXED_MODEL_ID;
+  const timeoutMs = config.timeoutMs ?? 45000;
+
+  try {
+    const rawText = await executeStructuredInteraction(
+      ai,
+      activeModel,
+      userQuery,
+      finalSystemPrompt,
+      false,
+      config.signal,
+      config.onStreamDelta,
+      timeoutMs,
+      schema,
+    );
+    config.onModelUsage?.(activeModel, false);
+    return parseRawJsonObject<T>(rawText);
+  } catch (err) {
+    throw formatApiError(err);
+  }
 }
 
 export async function callGeminiStructured(
@@ -318,7 +375,7 @@ export async function callGeminiStructured(
   const timeoutMs = config.timeoutMs ?? 45000;
 
   try {
-    const res = await executeStructuredInteraction(
+    const rawText = await executeStructuredInteraction(
       ai,
       activeModel,
       userQuery,
@@ -327,9 +384,10 @@ export async function callGeminiStructured(
       config.signal,
       config.onStreamDelta,
       timeoutMs,
+      STRUCTURED_SCHEMA,
     );
     config.onModelUsage?.(activeModel, false);
-    return res;
+    return parseJsonResponse(rawText);
   } catch (err) {
     throw formatApiError(err);
   }

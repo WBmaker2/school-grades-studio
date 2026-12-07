@@ -122,6 +122,14 @@ export function App() {
     });
   };
 
+  const handleStartAudit = () => {
+    if (!gradeLevel) {
+      setGradeLevel(5);
+    }
+    setWorkspace('audit');
+    setShowLanding(false);
+  };
+
   const handleResumeSlot = (slotId: string) => {
     selectProjectSlot(slotId);
     setShowLanding(false);
@@ -146,6 +154,7 @@ export function App() {
         <GradeSelectionScreen
           onSelectGrade={handleSelectGrade}
           onStartDemo={handleStartDemo}
+          onStartAudit={handleStartAudit}
           onResumeSlot={handleResumeSlot}
           onGoHome={handleGoHome}
           darkMode={darkMode}

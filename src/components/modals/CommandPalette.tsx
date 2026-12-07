@@ -4,6 +4,7 @@ import {
   Command,
   Compass,
   Database,
+  FileCheck2,
   FolderKanban,
   Heart,
   KeyRound,
@@ -144,6 +145,14 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
           setWorkspace('tools');
           setSubStep((p) => ({ ...p, tools: 'cumulative' }));
         },
+      },
+      {
+        id: 'nav-audit',
+        group: '워크스페이스 이동',
+        label: 'NEIS 종합일람표 오류·문법·띄어쓰기 검수',
+        keywords: '종합일람표 일람표 검수 오류 문법 맞춤법 띄어쓰기 2칸 공백 audit pdf 엑셀',
+        icon: FileCheck2,
+        run: () => setWorkspace('audit'),
       },
       {
         id: 'tool-preset',

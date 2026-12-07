@@ -216,6 +216,11 @@ html[data-font-scale="large"] .neis-prose {
   padding-left: 0.75rem;
 }
 
+.workspace-accent-audit {
+  border-left: 3px solid #0f766e;
+  padding-left: 0.75rem;
+}
+
 /* Consistent focus rings for keyboard navigation */
 input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
@@ -319,4 +324,42 @@ html.dark .neis-mark-error {
 html.dark .neis-mark-warn {
   background-color: rgba(245, 158, 11, 0.24);
   text-decoration-color: #fbbf24;
+}
+
+/* Summary Audit inline whitespace & issue highlights */
+.audit-space-mark {
+  display: inline-flex;
+  align-items: center;
+  background-color: rgba(225, 29, 72, 0.16);
+  color: #be123c;
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  border-radius: 4px;
+  padding: 0 3px;
+  margin: 0 1px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.audit-issue-info {
+  background-color: rgba(14, 165, 233, 0.14);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 3px;
+  text-decoration: underline wavy #0284c7;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+html.dark .audit-space-mark {
+  background-color: rgba(244, 63, 94, 0.28);
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+html.dark .audit-issue-info {
+  background-color: rgba(56, 189, 248, 0.22);
+  text-decoration-color: #38bdf8;
 }

@@ -6,6 +6,7 @@ import {
   Command,
   Compass,
   Database,
+  FileCheck2,
   Heart,
   KeyRound,
   Layers,
@@ -18,6 +19,7 @@ import {
   Sun,
   Type,
 } from 'lucide-react';
+import { useAuditStore } from '../../stores/useAuditStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
@@ -65,6 +67,13 @@ const WORKSPACE_TABS: Array<{
     icon: Layers,
     activeClass: 'bg-violet-700 text-white dark:bg-violet-600 shadow-xs',
   },
+  {
+    id: 'audit',
+    label: '일람표 검수',
+    shortLabel: '일람표',
+    icon: FileCheck2,
+    activeClass: 'bg-teal-700 text-white dark:bg-teal-600 shadow-xs',
+  },
 ];
 
 export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) {
@@ -90,6 +99,9 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   );
   const toolsCount = useWorkspaceStore(
     (s) => s.similarSentenceResults.length + s.cumulativeResults.length,
+  );
+  const auditCount = useAuditStore(
+    (s) => s.issues.filter((i) => i.status === 'open').length,
   );
 
   const apiKey = useSettingsStore((s) => s.apiKey);
@@ -137,6 +149,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
     behavior: behaviorCount,
     creative: creativeCount,
     tools: toolsCount,
+    audit: auditCount,
   };
 
   const goToLanding = () => {
@@ -349,7 +362,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
         >
           <nav
             aria-label="생기부 작업 공간"
-            className="grid grid-cols-4 sm:flex flex-1 min-w-0 items-center gap-1.5"
+            className="grid grid-cols-5 sm:flex flex-1 min-w-0 items-center gap-1.5"
           >
             {WORKSPACE_TABS.map((tab) => {
               const Icon = tab.icon;

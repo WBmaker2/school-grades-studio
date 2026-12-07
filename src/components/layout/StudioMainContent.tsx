@@ -10,6 +10,7 @@ const SubjectWorkspace = lazy(() => import('../workspaces/subject/SubjectWorkspa
 const BehaviorWorkspace = lazy(() => import('../workspaces/behavior/BehaviorWorkspace'));
 const CreativeWorkspace = lazy(() => import('../workspaces/creative/CreativeWorkspace'));
 const ToolsWorkspace = lazy(() => import('../workspaces/tools/ToolsWorkspace'));
+const SummaryAuditWorkspace = lazy(() => import('../workspaces/audit/SummaryAuditWorkspace'));
 
 function WorkspaceSkeleton() {
   return (
@@ -43,6 +44,7 @@ export function StudioMainContent({ config, toolsAct, sessionStats }: StudioMain
           {workspace === 'behavior' && <BehaviorWorkspace config={config} toolsAct={toolsAct} />}
           {workspace === 'creative' && <CreativeWorkspace config={config} toolsAct={toolsAct} />}
           {workspace === 'tools' && <ToolsWorkspace toolsAct={toolsAct} />}
+          {workspace === 'audit' && <SummaryAuditWorkspace config={config} />}
         </Suspense>
 
         <StudioFooter

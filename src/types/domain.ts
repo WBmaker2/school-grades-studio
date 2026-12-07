@@ -1,6 +1,6 @@
 export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
-export type WorkspaceId = 'subject' | 'behavior' | 'creative' | 'tools';
+export type WorkspaceId = 'subject' | 'behavior' | 'creative' | 'tools' | 'audit';
 
 export interface SubStepState {
   subject: 'setup' | 'result';
