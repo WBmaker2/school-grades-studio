@@ -32,8 +32,27 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: [
+          '**/exceljs*.js',
+          '**/pdf-*.js',
+          '**/pdf.worker*',
+          '**/jszip*.js',
+        ],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/(exceljs|pdf|jszip)[^/]*\.(?:js|mjs)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'heavy-parsers-cache',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
+        ],
       },
     }),
   ],

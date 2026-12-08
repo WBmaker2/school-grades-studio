@@ -13,11 +13,6 @@ import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 import type { ManualColumnMapping } from '../types/audit';
 import type { GradeCurriculumMap } from '../types/domain';
 import type { AuditFixMode } from '../types/neis';
-import {
-  downloadAuditChecklistExcel,
-  downloadCorrectedSummaryExcel,
-  downloadCorrectedSummaryHwpx,
-} from '../utils/exportAuditReport';
 import { checkNeisWarnings } from '../utils/neis';
 import { maskPromptPii } from '../utils/piiGuard';
 import {
@@ -26,7 +21,7 @@ import {
   parseSummaryPaste,
   remapSummaryTables,
 } from '../utils/summaryParser';
-import { copyToClipboard } from '../utils/text';
+import { useSummaryAuditExport } from './useSummaryAuditExport';
 
 export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
   const { config } = params;
@@ -66,7 +61,6 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
   const ignoreIssue = useAuditStore((s) => s.ignoreIssue);
   const reopenIssue = useAuditStore((s) => s.reopenIssue);
   const fixAllMechanicalIssues = useAuditStore((s) => s.fixAllMechanicalIssues);
-  const markRecordCopied = useAuditStore((s) => s.markRecordCopied);
   const clearSession = useAuditStore((s) => s.clearSession);
 
   const setToast = useUiStore((s) => s.setToast);
@@ -75,6 +69,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
   const clearAbort = useUiStore((s) => s.clearAbort);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
 
+  const exportAct = useSummaryAuditExport();
   const [isParsing, setIsParsing] = useState(false);
   const [isRunningAi, setIsRunningAi] = useState(false);
   const [busyAiFixRecordId, setBusyAiFixRecordId] = useState<string | null>(null);
@@ -84,7 +79,6 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
     [gradeLevel, customRules, auditConsistencyRules, curriculum],
   );
 
-  // 커스텀 금지어/표기 통일 규칙/교육과정 변경 시 열려있는 일람표 자동 재검수
   useEffect(() => {
     if (sheet) {
       rerunLocalAudit(auditOptions);
@@ -170,7 +164,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
 
   const handleClearBaseline = useCallback(() => {
     clearBaselineSheet(auditOptions);
-    setToast({ type: 'info', message: '1학기 비교 기준 일람표를 메모리에서 해제했습니다.' });
+    setToast({ type: 'info', message: '1학기 비교 기준 일람표를 해제했습니다.' });
   }, [auditOptions, clearBaselineSheet, setToast]);
 
   const handleLoadDemo = useCallback(() => {
@@ -213,7 +207,9 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
       }
 
       const targets = targetRecordIds
-        ? records.filter((r) => targetRecordIds.includes(r.id) && r.currentText.trim().length > 0 && !r.isTransfer)
+        ? records.filter(
+            (r) => targetRecordIds.includes(r.id) && r.currentText.trim().length > 0 && !r.isTransfer,
+          )
         : records.filter((r) => r.currentText.trim().length > 0 && !r.isTransfer);
 
       if (targets.length === 0) {
@@ -246,7 +242,6 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
         });
 
         mergeAiIssues(result.auditedRecordIds, result.issues);
-
         if (result.failedBatchCount > 0) {
           setToast({
             type: result.auditedRecordIds.length > 0 ? 'info' : 'error',
@@ -290,10 +285,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
     (recordIds: string[] | null = null) => {
       const res = fixAllMechanicalIssues(recordIds, auditOptions);
       if (res.totalFixedItems === 0) {
-        setToast({
-          type: 'info',
-          message: '자동으로 일괄 수정할 공백·서식 오류가 없습니다.',
-        });
+        setToast({ type: 'info', message: '자동으로 일괄 수정할 공백·서식 오류가 없습니다.' });
         return;
       }
       setToast({
@@ -339,10 +331,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
       });
 
       if (result.auditedRecordIds.length === 0) {
-        setToast({
-          type: 'info',
-          message: '2개 이상 영역을 가진 교차 검수 대상 학생이 없습니다.',
-        });
+        setToast({ type: 'info', message: '2개 이상 영역을 가진 교차 검수 대상 학생이 없습니다.' });
         return;
       }
 
@@ -404,9 +393,7 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
           byteLimit: target.byteLimit,
           warnings: mode === 'sanitize' ? checkNeisWarnings(maskedText, customRules) : undefined,
           issueReasons:
-            mode === 'proofread'
-              ? openIssues.map((i) => `[${i.title}] ${i.message}`)
-              : undefined,
+            mode === 'proofread' ? openIssues.map((i) => `[${i.title}] ${i.message}`) : undefined,
           areaLabel: target.areaLabel,
         });
         updateRecordText(recordId, fixed, auditOptions);
@@ -417,7 +404,10 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
           coach: '구체적인 행동·과정 중심으로 문장을 보강했습니다.',
           proofread: '지적된 문법·종결어미·오류 사항을 AI로 교정했습니다.',
         };
-        setToast({ type: 'success', message: `${target.studentNo}번 ${target.areaLabel}: ${msgMap[mode]}` });
+        setToast({
+          type: 'success',
+          message: `${target.studentNo}번 ${target.areaLabel}: ${msgMap[mode]}`,
+        });
       } catch (err) {
         setToast({
           type: 'error',
@@ -439,44 +429,6 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
       updateRecordText,
     ],
   );
-
-  const handleCopyText = useCallback(
-    async (text: string, label: string, recordId?: string) => {
-      if (!text.trim()) {
-        setToast({ type: 'error', message: '복사할 내용이 없습니다.' });
-        return;
-      }
-      const ok = await copyToClipboard(text);
-      if (ok && recordId) {
-        markRecordCopied(recordId);
-      }
-      setToast({
-        type: ok ? 'success' : 'error',
-        message: ok
-          ? `${label} 수정본을 복사했습니다. NEIS 해당 칸에 붙여넣기(Ctrl+V)하세요.`
-          : '복사에 실패했습니다.',
-      });
-    },
-    [markRecordCopied, setToast],
-  );
-
-  const handleExportChecklist = useCallback(async () => {
-    if (!sheet) return;
-    const res = await downloadAuditChecklistExcel(sheet.fileName, records, issues);
-    setToast({ type: res.ok ? 'success' : 'error', message: res.message });
-  }, [issues, records, setToast, sheet]);
-
-  const handleExportCorrectedExcel = useCallback(async () => {
-    if (!sheet) return;
-    const res = await downloadCorrectedSummaryExcel(sheet.fileName, records, issues);
-    setToast({ type: res.ok ? 'success' : 'error', message: res.message });
-  }, [issues, records, setToast, sheet]);
-
-  const handleExportCorrectedHwpx = useCallback(async () => {
-    if (!sheet) return;
-    const res = await downloadCorrectedSummaryHwpx(sheet.fileName, records);
-    setToast({ type: res.ok ? 'success' : 'error', message: res.message });
-  }, [records, setToast, sheet]);
 
   return {
     isParsing,
@@ -508,13 +460,13 @@ export function useSummaryAudit(params: { config: GeminiRequestConfig }) {
     },
     handleIgnoreIssue: ignoreIssue,
     handleReopenIssue: reopenIssue,
-    handleCopyText,
-    handleExportChecklist,
-    handleExportCorrectedExcel,
-    handleExportCorrectedHwpx,
+    ...exportAct,
     handleClearSession: () => {
       clearSession();
-      setToast({ type: 'info', message: '업로드된 종합일람표 데이터를 메모리에서 완전히 비웠습니다.' });
+      setToast({
+        type: 'info',
+        message: '업로드된 종합일람표 데이터와 임시저장본을 완전히 비웠습니다.',
+      });
     },
   };
 }

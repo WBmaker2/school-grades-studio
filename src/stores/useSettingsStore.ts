@@ -1,4 +1,10 @@
 import { create } from 'zustand';
+import {
+  AUTO_FALLBACK_STORAGE_KEY,
+  DEFAULT_MODEL_ID,
+  OPTIONAL_ADVANCED_MODELS,
+  PREFERRED_MODEL_STORAGE_KEY,
+} from '../data/models';
 import type { ApiKeyStorageMode, CustomCurriculumEntry } from '../types/domain';
 import type { AuditConsistencyRule, CustomNeisRule } from '../types/neis';
 import {
@@ -39,9 +45,29 @@ function loadCoachEnabled(): boolean {
   }
 }
 
+function loadPreferredModel(): string {
+  try {
+    const raw = localStorage.getItem(PREFERRED_MODEL_STORAGE_KEY);
+    if (raw && OPTIONAL_ADVANCED_MODELS.some((m) => m.id === raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_MODEL_ID;
+}
+
+function loadAutoFallback(): boolean {
+  try {
+    return localStorage.getItem(AUTO_FALLBACK_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 interface SettingsStoreState {
   apiKey: string;
   apiKeyMode: ApiKeyStorageMode;
+  preferredModel: string;
+  enableAutoFallback: boolean;
   customRules: CustomNeisRule[];
   auditConsistencyRules: AuditConsistencyRule[];
   customStandards: CustomCurriculumEntry[];
@@ -52,6 +78,8 @@ interface SettingsStoreState {
   hydrateSettings: () => Promise<void>;
   saveApiKey: (key: string, mode?: ApiKeyStorageMode) => void;
   setApiKeyMode: (mode: ApiKeyStorageMode) => void;
+  setPreferredModel: (modelId: string) => void;
+  setEnableAutoFallback: (enabled: boolean) => void;
   toggleFontScale: () => void;
   toggleCoachEnabled: () => void;
 
@@ -73,6 +101,8 @@ interface SettingsStoreState {
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   apiKey: loadSavedApiKey(),
   apiKeyMode: loadApiKeyStorageMode(),
+  preferredModel: loadPreferredModel(),
+  enableAutoFallback: loadAutoFallback(),
   customRules: [],
   auditConsistencyRules: [],
   customStandards: [],
@@ -120,6 +150,27 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const currentKey = get().apiKey;
     persistApiKey(currentKey, mode);
     set({ apiKeyMode: mode });
+  },
+
+  setPreferredModel: (modelId) => {
+    const valid = OPTIONAL_ADVANCED_MODELS.some((m) => m.id === modelId)
+      ? modelId
+      : DEFAULT_MODEL_ID;
+    try {
+      localStorage.setItem(PREFERRED_MODEL_STORAGE_KEY, valid);
+    } catch {
+      // ignore
+    }
+    set({ preferredModel: valid });
+  },
+
+  setEnableAutoFallback: (enabled) => {
+    try {
+      localStorage.setItem(AUTO_FALLBACK_STORAGE_KEY, String(enabled));
+    } catch {
+      // ignore
+    }
+    set({ enableAutoFallback: enabled });
   },
 
   addCustomRule: (rule) => {

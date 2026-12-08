@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown } from 'lucide-react';
 import { useDocumentPip } from '../../../hooks/useDocumentPip';
 import { useSummaryAudit } from '../../../hooks/useSummaryAudit';
 import type { GeminiRequestConfig } from '../../../services/geminiClient';
@@ -17,6 +17,8 @@ import { AuditMatrixView } from './AuditMatrixView';
 import { AuditRecordCard } from './AuditRecordCard';
 import { AuditUploadPanel } from './AuditUploadPanel';
 
+const AUDIT_PAGE_SIZE = 25;
+
 interface SummaryAuditWorkspaceProps {
   config: GeminiRequestConfig;
 }
@@ -32,10 +34,14 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
   const showWhitespaceMarkers = useAuditStore((s) => s.showWhitespaceMarkers);
   const undoStack = useAuditStore((s) => s.undoStack);
   const copiedRecordIds = useAuditStore((s) => s.copiedRecordIds);
+  const lastSavedAt = useAuditStore((s) => s.lastSavedAt);
+  const persistenceEnabled = useAuditStore((s) => s.persistenceEnabled);
+  const isPublicPcRestricted = useAuditStore((s) => s.isPublicPcRestricted);
   const setFilters = useAuditStore((s) => s.setFilters);
   const resetFilters = useAuditStore((s) => s.resetFilters);
   const toggleWhitespaceMarkers = useAuditStore((s) => s.toggleWhitespaceMarkers);
   const markRecordCopied = useAuditStore((s) => s.markRecordCopied);
+  const setPersistenceEnabled = useAuditStore((s) => s.setPersistenceEnabled);
   const setToast = useUiStore((s) => s.setToast);
 
   const audit = useSummaryAudit({ config });
@@ -45,6 +51,18 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
   const [viewMode, setViewMode] = useState<'list' | 'matrix'>('list');
   const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null);
   const [pipOnlyEdited, setPipOnlyEdited] = useState(true);
+  const windowScopeKey = `${sheet?.fileName ?? ''}|${filters.area}|${filters.category}|${filters.severity}|${filters.search}|${filters.onlyWithIssues}|${filters.hideResolved}`;
+  const [windowState, setWindowState] = useState({ key: windowScopeKey, limit: AUDIT_PAGE_SIZE });
+  const visibleLimit = windowState.key === windowScopeKey ? windowState.limit : AUDIT_PAGE_SIZE;
+  const setVisibleLimit = (next: number | ((prev: number) => number)) => {
+    setWindowState((cur) => {
+      const base = cur.key === windowScopeKey ? cur.limit : AUDIT_PAGE_SIZE;
+      return {
+        key: windowScopeKey,
+        limit: typeof next === 'function' ? next(base) : next,
+      };
+    });
+  };
 
   const issuesByRecord = useMemo(() => {
     const map = new Map<string, AuditIssue[]>();
@@ -83,6 +101,11 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
   }, [filters, issuesByRecord, records]);
 
   const filteredRecordIds = useMemo(() => filteredRecords.map((r) => r.id), [filteredRecords]);
+  const visibleRecords = useMemo(
+    () => filteredRecords.slice(0, visibleLimit),
+    [filteredRecords, visibleLimit],
+  );
+  const remainingRecordCount = Math.max(0, filteredRecords.length - visibleRecords.length);
 
   const pipItems: QuickCopyItem[] = useMemo(() => {
     const source = pipOnlyEdited
@@ -111,6 +134,11 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
   const handleJumpToRecord = (recordId: string) => {
     resetFilters();
     setViewMode('list');
+    const targetIdx = records.findIndex((r) => r.id === recordId);
+    if (targetIdx >= AUDIT_PAGE_SIZE) {
+      const resetKey = `${sheet?.fileName ?? ''}|all|all|all||false|true`;
+      setWindowState({ key: resetKey, limit: targetIdx + 10 });
+    }
     setFocusedRecordId(recordId);
     window.setTimeout(() => {
       document.getElementById(`audit-card-${recordId}`)?.scrollIntoView({
@@ -172,6 +200,19 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
               pip.closePip();
               audit.handleClearSession();
             }}
+            lastSavedAt={lastSavedAt}
+            persistenceEnabled={persistenceEnabled}
+            isPublicPcRestricted={isPublicPcRestricted}
+            onTogglePersistence={() => {
+              const next = !persistenceEnabled;
+              setPersistenceEnabled(next);
+              setToast({
+                type: 'info',
+                message: next
+                  ? '익명 검수 임시저장을 켰습니다. 새로고침해도 작업이 유지됩니다.'
+                  : '임시저장을 끄고 브라우저 저장소의 검수 데이터를 즉시 삭제했습니다.',
+              });
+            }}
           />
 
           <AuditFilterBar
@@ -211,7 +252,7 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredRecords.map((rec) => (
+              {visibleRecords.map((rec) => (
                 <AuditRecordCard
                   key={rec.id}
                   record={rec}
@@ -237,6 +278,34 @@ export function SummaryAuditWorkspace({ config }: SummaryAuditWorkspaceProps) {
                   }
                 />
               ))}
+
+              {remainingRecordCount > 0 && (
+                <div className="surface-subtle border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600 dark:text-slate-300 font-semibold tabular-nums">
+                    빠른 화면 응답을 위해 {visibleRecords.length} / {filteredRecords.length}건을 표시 중입니다.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((cur) => cur + AUDIT_PAGE_SIZE)}
+                      className="px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ChevronDown size={13} />
+                      <span>
+                        {Math.min(AUDIT_PAGE_SIZE, remainingRecordCount)}건 더 보기 (남은{' '}
+                        {remainingRecordCount}건)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit(filteredRecords.length)}
+                      className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold cursor-pointer"
+                    >
+                      전체 {filteredRecords.length}건 펼치기
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

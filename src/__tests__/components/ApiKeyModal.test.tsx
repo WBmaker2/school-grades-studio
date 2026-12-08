@@ -39,4 +39,34 @@ describe('ApiKeyModal component integration', () => {
     expect(onSaveKey).toHaveBeenCalledWith('AIzaSyTestKey12345', 'session');
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('reveals advanced model & 429 auto-fallback controls when expanded and saves them', () => {
+    const onSaveKey = vi.fn();
+    const onChangeModelSettings = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <ApiKeyModal
+        open={true}
+        onClose={onClose}
+        apiKey="AIzaSyExistingKey"
+        storageMode="local"
+        onSaveKey={onSaveKey}
+        preferredModel="gemini-3.5-flash-lite"
+        enableAutoFallback={false}
+        onChangeModelSettings={onChangeModelSettings}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /고급 모델 설정/ }));
+    const select = screen.getByLabelText(/기본 생성·검수 모델 선택/);
+    fireEvent.change(select, { target: { value: 'gemini-3.8-flash' } });
+
+    const fallbackCheckbox = screen.getByLabelText(/429 한도 초과 시 보조 모델 자동 폴백 허용/);
+    fireEvent.click(fallbackCheckbox);
+
+    fireEvent.click(screen.getByText('저장하기'));
+    expect(onChangeModelSettings).toHaveBeenCalledWith('gemini-3.8-flash', true);
+    expect(onSaveKey).toHaveBeenCalledWith('AIzaSyExistingKey', 'local');
+  });
 });

@@ -4,7 +4,14 @@ export interface HwpxRow {
   no: number | string;
   level: string;
   text: string;
+  byteLimit?: number;
 }
+
+const COL_WIDTHS = [4200, 6800, 7400, 26600] as const;
+const HEADER_ROW_HEIGHT = 1800;
+const CHARS_PER_LINE = 34;
+const LINE_HEIGHT_UNIT = 1100;
+const CELL_VERTICAL_PADDING = 600;
 
 function escapeXml(raw: string): string {
   return String(raw ?? '')
@@ -15,39 +22,69 @@ function escapeXml(raw: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function buildSectionXml(title: string, rows: HwpxRow[], byteLimit: number): string {
-  const makeCell = (colAddr: number, rowAddr: number, width: number, text: string, isHeader = false) => `
+export function estimateHwpxRowHeight(text: string): number {
+  const normalized = String(text ?? '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  let wrappedLineCount = 0;
+  for (const line of lines) {
+    const len = line.length;
+    wrappedLineCount += Math.max(1, Math.ceil(len / CHARS_PER_LINE));
+  }
+  return Math.max(HEADER_ROW_HEIGHT, wrappedLineCount * LINE_HEIGHT_UNIT + CELL_VERTICAL_PADDING);
+}
+
+function buildParagraphsXml(rawText: string, charPrId: '0' | '1'): string {
+  const normalized = String(rawText ?? '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  return lines
+    .map(
+      (line, idx) =>
+        `<hp:p id="${idx}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${charPrId}"><hp:t>${escapeXml(line)}</hp:t></hp:run></hp:p>`,
+    )
+    .join('\n          ');
+}
+
+function buildSectionXml(title: string, rows: HwpxRow[], defaultByteLimit: number): string {
+  const makeCell = (
+    colAddr: number,
+    rowAddr: number,
+    width: number,
+    height: number,
+    text: string,
+    isHeader = false,
+  ) => `
     <hp:tc name="" header="${isHeader ? '1' : '0'}" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="2">
       <hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">
-        <hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">
-          <hp:run charPrIDRef="${isHeader ? '1' : '0'}"><hp:t>${escapeXml(text)}</hp:t></hp:run>
-        </hp:p>
+        ${buildParagraphsXml(text, isHeader ? '1' : '0')}
       </hp:subList>
       <hp:cellAddr colAddr="${colAddr}" rowAddr="${rowAddr}"/>
       <hp:cellSpan colSpan="1" rowSpan="1"/>
-      <hp:cellSz width="${width}" height="1800"/>
+      <hp:cellSz width="${width}" height="${height}"/>
       <hp:cellMargin left="140" right="140" top="100" bottom="100"/>
     </hp:tc>`;
 
-  const colWidths = [4200, 6800, 7400, 26600];
   const headerRow = `
     <hp:tr>
-      ${makeCell(0, 0, colWidths[0], '번호', true)}
-      ${makeCell(1, 0, colWidths[1], '수준/영역', true)}
-      ${makeCell(2, 0, colWidths[2], '글자·바이트', true)}
-      ${makeCell(3, 0, colWidths[3], '생기부 내용', true)}
+      ${makeCell(0, 0, COL_WIDTHS[0], HEADER_ROW_HEIGHT, '번호', true)}
+      ${makeCell(1, 0, COL_WIDTHS[1], HEADER_ROW_HEIGHT, '수준/영역', true)}
+      ${makeCell(2, 0, COL_WIDTHS[2], HEADER_ROW_HEIGHT, '글자·바이트', true)}
+      ${makeCell(3, 0, COL_WIDTHS[3], HEADER_ROW_HEIGHT, '생기부 내용', true)}
     </hp:tr>`;
 
+  let totalTableHeight = HEADER_ROW_HEIGHT;
   const bodyRows = rows
     .map((r, i) => {
+      const limit = r.byteLimit ?? defaultByteLimit;
       const bytes = getNeisByteLength(r.text);
-      const metric = `${r.text.length}자 / ${bytes}/${byteLimit}B`;
+      const metric = `${r.text.length}자 / ${bytes}/${limit}B`;
+      const rowHeight = estimateHwpxRowHeight(r.text);
+      totalTableHeight += rowHeight;
       return `
     <hp:tr>
-      ${makeCell(0, i + 1, colWidths[0], String(r.no))}
-      ${makeCell(1, i + 1, colWidths[1], r.level || '일반')}
-      ${makeCell(2, i + 1, colWidths[2], metric)}
-      ${makeCell(3, i + 1, colWidths[3], r.text)}
+      ${makeCell(0, i + 1, COL_WIDTHS[0], rowHeight, String(r.no))}
+      ${makeCell(1, i + 1, COL_WIDTHS[1], rowHeight, r.level || '일반')}
+      ${makeCell(2, i + 1, COL_WIDTHS[2], rowHeight, metric)}
+      ${makeCell(3, i + 1, COL_WIDTHS[3], rowHeight, r.text)}
     </hp:tr>`;
     })
     .join('');
@@ -65,7 +102,7 @@ function buildSectionXml(title: string, rows: HwpxRow[], byteLimit: number): str
   <hp:p id="2" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">
     <hp:run charPrIDRef="0">
       <hp:tbl id="100" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="1" rowCnt="${rows.length + 1}" colCnt="4" cellSpacing="0" borderFillIDRef="2" noAdjust="0">
-        <hp:sz width="45000" widthRelTo="ABSOLUTE" height="${(rows.length + 1) * 1800}" heightRelTo="ABSOLUTE" protect="0"/>
+        <hp:sz width="45000" widthRelTo="ABSOLUTE" height="${totalTableHeight}" heightRelTo="ABSOLUTE" protect="0"/>
         <hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>
         <hp:outMargin left="0" right="0" top="200" bottom="200"/>
         ${headerRow}

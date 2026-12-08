@@ -1,6 +1,22 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, KeyRound, Loader2, Lock, ShieldCheck, Wifi, X } from 'lucide-react';
-import { AVAILABLE_MODELS, FIXED_MODEL_ID } from '../../data/models';
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  SlidersHorizontal,
+  Wifi,
+  X,
+} from 'lucide-react';
+import {
+  AVAILABLE_MODELS,
+  FALLBACK_MODEL_ID,
+  FIXED_MODEL_ID,
+  OPTIONAL_ADVANCED_MODELS,
+} from '../../data/models';
 import { testGeminiConnection } from '../../services/geminiClient';
 import type { ApiKeyStorageMode } from '../../types/domain';
 import type { ApiTestStatus } from '../../types/neis';
@@ -12,6 +28,9 @@ interface ApiKeyModalProps {
   apiKey: string;
   storageMode: ApiKeyStorageMode;
   onSaveKey: (key: string, mode: ApiKeyStorageMode) => void;
+  preferredModel?: string;
+  enableAutoFallback?: boolean;
+  onChangeModelSettings?: (modelId: string, enableAutoFallback: boolean) => void;
 }
 
 export function ApiKeyModal({
@@ -20,25 +39,35 @@ export function ApiKeyModal({
   apiKey,
   storageMode,
   onSaveKey,
+  preferredModel = FIXED_MODEL_ID,
+  enableAutoFallback = false,
+  onChangeModelSettings,
 }: ApiKeyModalProps) {
   const [draft, setDraft] = useState(apiKey);
   const [modeDraft, setModeDraft] = useState<ApiKeyStorageMode>(storageMode);
+  const [modelDraft, setModelDraft] = useState(preferredModel);
+  const [fallbackDraft, setFallbackDraft] = useState(enableAutoFallback);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [testStatus, setTestStatus] = useState<ApiTestStatus>({ state: 'idle', message: '' });
 
   useEffect(() => {
     if (open) {
       setDraft(apiKey);
       setModeDraft(storageMode);
+      setModelDraft(preferredModel);
+      setFallbackDraft(enableAutoFallback);
+      setAdvancedOpen(false);
       setTestStatus({ state: 'idle', message: '' });
     }
-  }, [open, apiKey, storageMode]);
+  }, [open, apiKey, storageMode, preferredModel, enableAutoFallback]);
 
-  const fixedModelInfo = AVAILABLE_MODELS[0];
+  const activeModelInfo =
+    OPTIONAL_ADVANCED_MODELS.find((m) => m.id === modelDraft) ?? AVAILABLE_MODELS[0];
 
   const handleTest = async () => {
-    setTestStatus({ state: 'testing', message: `${FIXED_MODEL_ID} 모델 연결 확인 중...` });
+    setTestStatus({ state: 'testing', message: `${modelDraft} 모델 연결 확인 중...` });
     try {
-      const res = await testGeminiConnection({ apiKey: draft || apiKey, model: FIXED_MODEL_ID });
+      const res = await testGeminiConnection({ apiKey: draft || apiKey, model: modelDraft });
       setTestStatus({ state: res.ok ? 'success' : 'error', message: res.message });
     } catch (err) {
       setTestStatus({
@@ -49,6 +78,7 @@ export function ApiKeyModal({
   };
 
   const handleSave = () => {
+    onChangeModelSettings?.(modelDraft, fallbackDraft);
     onSaveKey(draft.trim(), modeDraft);
     onClose();
   };
@@ -110,23 +140,92 @@ export function ApiKeyModal({
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-xs font-bold text-slate-700 dark:text-slate-200">사용 중인 Gemini 모델</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              사용 중인 Gemini 모델
+            </div>
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
+              aria-expanded={advancedOpen}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
+            >
+              <SlidersHorizontal size={11} />
+              <span>고급 모델 설정</span>
+              {advancedOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          </div>
           <div className="px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 space-y-1">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-sm font-bold text-slate-900 dark:text-white">
-                Gemini 3.5 Flash-Lite
+                {activeModelInfo.id === FIXED_MODEL_ID
+                  ? 'Gemini 3.5 Flash-Lite'
+                  : 'Gemini 3.8 Flash'}
                 <span className="ml-1.5 text-xs font-mono font-medium text-slate-500 dark:text-slate-400">
-                  ({FIXED_MODEL_ID})
+                  ({activeModelInfo.id})
                 </span>
               </span>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300">
-                무료 일 500회 · 분당 15회
+                {activeModelInfo.id === FIXED_MODEL_ID
+                  ? '무료 일 500회 · 분당 15회 보호'
+                  : '고급 선택 · RPM 자동 보호'}
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              {fixedModelInfo.description}
+              {activeModelInfo.description}
             </p>
+            {fallbackDraft && (
+              <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
+                429 한도 초과 시 보조 모델(
+                {modelDraft === FIXED_MODEL_ID ? FALLBACK_MODEL_ID : FIXED_MODEL_ID})로 자동 전환됨
+              </p>
+            )}
           </div>
+
+          {advancedOpen && (
+            <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-800/70 bg-indigo-50/40 dark:bg-indigo-950/30 p-3 space-y-2.5 animate-fadeIn">
+              <div className="space-y-1">
+                <label
+                  htmlFor="gemini-model-select"
+                  className="block text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                >
+                  기본 생성·검수 모델 선택
+                </label>
+                <select
+                  id="gemini-model-select"
+                  value={modelDraft}
+                  onChange={(e) => {
+                    setModelDraft(e.target.value);
+                    setTestStatus({ state: 'idle', message: '' });
+                  }}
+                  className="surface-input w-full px-2.5 py-2 text-xs font-semibold border rounded-xl cursor-pointer"
+                >
+                  {OPTIONAL_ADVANCED_MODELS.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="flex items-start gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={fallbackDraft}
+                  onChange={(e) => setFallbackDraft(e.target.checked)}
+                  className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
+                />
+                <span className="leading-relaxed">
+                  <strong className="text-slate-800 dark:text-slate-100">
+                    429 한도 초과 시 보조 모델 자동 폴백 허용
+                  </strong>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    RPM 15 쿨다운 재시도 후에도 한도가 초과되면 보조 모델로 1회 자동 전환해 작업을 이어갑니다.
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">

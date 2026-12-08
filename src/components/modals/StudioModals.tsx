@@ -35,7 +35,11 @@ export function StudioModals({ config, onCopy }: StudioModalsProps) {
 
   const apiKey = useSettingsStore((s) => s.apiKey);
   const apiKeyMode = useSettingsStore((s) => s.apiKeyMode);
+  const preferredModel = useSettingsStore((s) => s.preferredModel);
+  const enableAutoFallback = useSettingsStore((s) => s.enableAutoFallback);
   const saveApiKey = useSettingsStore((s) => s.saveApiKey);
+  const setPreferredModel = useSettingsStore((s) => s.setPreferredModel);
+  const setEnableAutoFallback = useSettingsStore((s) => s.setEnableAutoFallback);
 
   const showApiKeyModal = useUiStore((s) => s.showApiKeyModal);
   const showWorkspaceModal = useUiStore((s) => s.showWorkspaceModal);
@@ -127,6 +131,12 @@ export function StudioModals({ config, onCopy }: StudioModalsProps) {
         onClose={() => setShowApiKeyModal(false)}
         apiKey={apiKey}
         storageMode={apiKeyMode}
+        preferredModel={preferredModel}
+        enableAutoFallback={enableAutoFallback}
+        onChangeModelSettings={(nextModel, nextFallback) => {
+          setPreferredModel(nextModel);
+          setEnableAutoFallback(nextFallback);
+        }}
         onSaveKey={(nextKey, nextMode) => {
           saveApiKey(nextKey, nextMode);
           setToast({

@@ -1,6 +1,14 @@
 import { GoogleGenAI } from '@google/genai';
-import { FIXED_MODEL_ID } from '../data/models';
+import { FALLBACK_MODEL_ID, FIXED_MODEL_ID } from '../data/models';
 import { GLOBAL_EVAL_RULES } from '../data/prompts';
+import {
+  extractRetryAfterMs,
+  globalGeminiRateLimiter,
+  isDailyQuotaExhaustedError,
+  type RateLimitWaitCallback,
+  sleepAbortable,
+  waitWithCountdown,
+} from './rateLimiter';
 
 export interface GeminiStructuredResponse {
   result?: string;
@@ -10,11 +18,14 @@ export interface GeminiStructuredResponse {
 export interface GeminiRequestConfig {
   apiKey: string;
   model: string;
+  fallbackModel?: string;
+  enableAutoFallback?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
   onStreamDelta?: (previewText: string) => void;
   onFallback?: (fromModel: string, toModel: string) => void;
   onModelUsage?: (model: string, wasFallback: boolean) => void;
+  onRateLimitWait?: RateLimitWaitCallback;
 }
 
 const STRUCTURED_SCHEMA = {
@@ -24,6 +35,8 @@ const STRUCTURED_SCHEMA = {
     list: { type: 'array', items: { type: 'string' } },
   },
 };
+
+const COOLDOWN_BACKOFF_MS = [12_000, 25_000];
 
 function getFastThinkingLevel(model: string): 'minimal' | 'low' {
   if (model.includes('flash-lite')) return 'minimal';
@@ -78,7 +91,7 @@ function isTimeoutError(err: unknown): boolean {
   );
 }
 
-function formatApiError(err: unknown): Error {
+function formatApiError(err: unknown, activeModel: string): Error {
   if (isAbortError(err)) {
     const abortErr = new Error('사용자가 생성을 중단했습니다.');
     abortErr.name = 'AbortError';
@@ -90,7 +103,7 @@ function formatApiError(err: unknown): Error {
   }
   if (isQuotaOrRateLimitError(err)) {
     return new Error(
-      `API 사용량 한도 초과(429)입니다. ${FIXED_MODEL_ID} 무료 한도(분당 15회 · 일일 500회)를 초과했으니 잠시 후 다시 시도해주세요.`,
+      `API 사용량 한도 초과(429)입니다. ${activeModel} 한도(무료 기준 분당 15회 · 일일 500회)를 초과했으니 잠시 후 다시 시도해주세요.`,
     );
   }
   if (isAuthError(err)) {
@@ -142,33 +155,6 @@ function extractReadablePreview(rawJsonSoFar: string): string {
   return cleaned.length > 88 ? `…${cleaned.slice(-88)}` : cleaned;
 }
 
-async function withRetry<T>(
-  fn: () => Promise<T>,
-  options: { retries?: number; delayMs?: number; bailOnQuota?: boolean; signal?: AbortSignal } = {},
-): Promise<T> {
-  const { retries = 1, delayMs = 800, bailOnQuota = false, signal } = options;
-  if (signal?.aborted) {
-    const e = new Error('Aborted');
-    e.name = 'AbortError';
-    throw e;
-  }
-  try {
-    return await fn();
-  } catch (err) {
-    if (
-      retries <= 0 ||
-      isAbortError(err) ||
-      isAuthError(err) ||
-      isTimeoutError(err) ||
-      (bailOnQuota && isQuotaOrRateLimitError(err))
-    ) {
-      throw err;
-    }
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return withRetry(fn, { retries: retries - 1, delayMs: delayMs * 2, bailOnQuota, signal });
-  }
-}
-
 export function createLinkedTimeoutSignal(
   externalSignal: AbortSignal | undefined,
   timeoutMs: number,
@@ -205,21 +191,62 @@ export function createLinkedTimeoutSignal(
   };
 }
 
+async function runWithResilience<T>(
+  fn: () => Promise<T>,
+  options: {
+    signal?: AbortSignal;
+    onRateLimitWait?: RateLimitWaitCallback;
+    maxCooldownRetries?: number;
+  },
+): Promise<T> {
+  const { signal, onRateLimitWait, maxCooldownRetries = COOLDOWN_BACKOFF_MS.length } = options;
+  let transientRetries = 1;
+  let cooldownAttempt = 0;
+
+  while (true) {
+    if (signal?.aborted) {
+      const e = new Error('Aborted');
+      e.name = 'AbortError';
+      throw e;
+    }
+    await globalGeminiRateLimiter.acquire(signal, onRateLimitWait);
+    try {
+      return await fn();
+    } catch (err) {
+      if (isAbortError(err) || isAuthError(err) || isTimeoutError(err)) {
+        throw err;
+      }
+      if (isQuotaOrRateLimitError(err)) {
+        if (isDailyQuotaExhaustedError(err) || cooldownAttempt >= maxCooldownRetries) {
+          throw err;
+        }
+        const waitMs = extractRetryAfterMs(err, COOLDOWN_BACKOFF_MS[cooldownAttempt] ?? 20_000);
+        cooldownAttempt++;
+        await waitWithCountdown(waitMs, 'cooldown', signal, onRateLimitWait);
+        continue;
+      }
+      if (transientRetries <= 0) {
+        throw err;
+      }
+      transientRetries--;
+      await sleepAbortable(800, signal);
+    }
+  }
+}
+
 async function executeStructuredInteraction(
   ai: GoogleGenAI,
   model: string,
   userQuery: string,
   finalSystemPrompt: string,
-  bailOnQuota: boolean,
   signal?: AbortSignal,
   onStreamDelta?: (preview: string) => void,
+  onRateLimitWait?: RateLimitWaitCallback,
   timeoutMs = 45000,
   schema: Record<string, unknown> = STRUCTURED_SCHEMA,
 ): Promise<string> {
-  const rawText = await withRetry(
+  const rawText = await runWithResilience(
     async () => {
-      // @google/genai SDK는 fetch_options.signal이 전달되면 자체 timeout_ms를 생략하므로
-      // 외부 중단 시그널과 타임아웃을 직접 결합해 항상 타임아웃과 중단이 모두 동작하도록 보장
       const linked = createLinkedTimeoutSignal(signal, timeoutMs);
       try {
         if (onStreamDelta) {
@@ -294,7 +321,7 @@ async function executeStructuredInteraction(
         linked.cleanup();
       }
     },
-    { bailOnQuota, signal },
+    { signal, onRateLimitWait },
   );
 
   if (!rawText) {
@@ -322,6 +349,71 @@ function parseRawJsonObject<T>(rawText: string): T {
   }
 }
 
+async function executeWithOptionalFallback(
+  config: GeminiRequestConfig,
+  userQuery: string,
+  finalSystemPrompt: string,
+  schema: Record<string, unknown>,
+): Promise<string> {
+  const trimmedKey = config.apiKey.trim();
+  if (!trimmedKey) {
+    throw new Error(
+      'Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.',
+    );
+  }
+
+  const ai = new GoogleGenAI({ apiKey: trimmedKey });
+  const activeModel = config.model?.trim() || FIXED_MODEL_ID;
+  const timeoutMs = config.timeoutMs ?? 45000;
+  const fallbackModel =
+    config.fallbackModel?.trim() ||
+    (activeModel === FIXED_MODEL_ID ? FALLBACK_MODEL_ID : FIXED_MODEL_ID);
+
+  try {
+    const rawText = await executeStructuredInteraction(
+      ai,
+      activeModel,
+      userQuery,
+      finalSystemPrompt,
+      config.signal,
+      config.onStreamDelta,
+      config.onRateLimitWait,
+      timeoutMs,
+      schema,
+    );
+    config.onModelUsage?.(activeModel, false);
+    return rawText;
+  } catch (err) {
+    if (
+      config.enableAutoFallback &&
+      isQuotaOrRateLimitError(err) &&
+      !isAbortError(err) &&
+      fallbackModel &&
+      fallbackModel !== activeModel
+    ) {
+      config.onFallback?.(activeModel, fallbackModel);
+      try {
+        const rawFallback = await executeStructuredInteraction(
+          ai,
+          fallbackModel,
+          userQuery,
+          finalSystemPrompt,
+          config.signal,
+          config.onStreamDelta,
+          config.onRateLimitWait,
+          timeoutMs,
+          schema,
+        );
+        config.onModelUsage?.(fallbackModel, true);
+        return rawFallback;
+      } catch (fbErr) {
+        throw formatApiError(fbErr, fallbackModel);
+      }
+    }
+    throw formatApiError(err, activeModel);
+  }
+}
+
 export async function callGeminiJson<T>(
   config: GeminiRequestConfig,
   userQuery: string,
@@ -329,34 +421,10 @@ export async function callGeminiJson<T>(
   schema: Record<string, unknown>,
   options?: { includeGlobalEvalRules?: boolean },
 ): Promise<T> {
-  const trimmedKey = config.apiKey.trim();
-  if (!trimmedKey) {
-    throw new Error('Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.');
-  }
-
-  const ai = new GoogleGenAI({ apiKey: trimmedKey });
   const includeGlobal = options?.includeGlobalEvalRules ?? true;
   const finalSystemPrompt = includeGlobal ? `${systemPrompt}\n${GLOBAL_EVAL_RULES}` : systemPrompt;
-  const activeModel = FIXED_MODEL_ID;
-  const timeoutMs = config.timeoutMs ?? 45000;
-
-  try {
-    const rawText = await executeStructuredInteraction(
-      ai,
-      activeModel,
-      userQuery,
-      finalSystemPrompt,
-      false,
-      config.signal,
-      config.onStreamDelta,
-      timeoutMs,
-      schema,
-    );
-    config.onModelUsage?.(activeModel, false);
-    return parseRawJsonObject<T>(rawText);
-  } catch (err) {
-    throw formatApiError(err);
-  }
+  const rawText = await executeWithOptionalFallback(config, userQuery, finalSystemPrompt, schema);
+  return parseRawJsonObject<T>(rawText);
 }
 
 export async function callGeminiStructured(
@@ -364,33 +432,14 @@ export async function callGeminiStructured(
   userQuery: string,
   systemPrompt: string,
 ): Promise<GeminiStructuredResponse> {
-  const trimmedKey = config.apiKey.trim();
-  if (!trimmedKey) {
-    throw new Error('Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.');
-  }
-
-  const ai = new GoogleGenAI({ apiKey: trimmedKey });
   const finalSystemPrompt = `${systemPrompt}\n${GLOBAL_EVAL_RULES}`;
-  const activeModel = FIXED_MODEL_ID;
-  const timeoutMs = config.timeoutMs ?? 45000;
-
-  try {
-    const rawText = await executeStructuredInteraction(
-      ai,
-      activeModel,
-      userQuery,
-      finalSystemPrompt,
-      false,
-      config.signal,
-      config.onStreamDelta,
-      timeoutMs,
-      STRUCTURED_SCHEMA,
-    );
-    config.onModelUsage?.(activeModel, false);
-    return parseJsonResponse(rawText);
-  } catch (err) {
-    throw formatApiError(err);
-  }
+  const rawText = await executeWithOptionalFallback(
+    config,
+    userQuery,
+    finalSystemPrompt,
+    STRUCTURED_SCHEMA,
+  );
+  return parseJsonResponse(rawText);
 }
 
 async function pingModel(ai: GoogleGenAI, model: string): Promise<void> {
@@ -419,7 +468,7 @@ export async function testGeminiConnection(
     return { ok: false, elapsedMs: 0, message: '테스트할 API 키를 먼저 입력해주세요.' };
   }
 
-  const activeModel = FIXED_MODEL_ID;
+  const activeModel = config.model?.trim() || FIXED_MODEL_ID;
   const started = performance.now();
   try {
     const ai = new GoogleGenAI({ apiKey: trimmedKey });
@@ -431,7 +480,7 @@ export async function testGeminiConnection(
       message: `연결 성공! (${activeModel} · ${elapsedMs}ms)`,
     };
   } catch (err) {
-    const formatted = formatApiError(err);
+    const formatted = formatApiError(err, activeModel);
     return {
       ok: false,
       elapsedMs: Math.round(performance.now() - started),

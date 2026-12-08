@@ -38,6 +38,10 @@ interface AuditDashboardHeaderProps {
   isPipOpen: boolean;
   onOpenMapper: () => void;
   onClearSession: () => void;
+  lastSavedAt?: string;
+  persistenceEnabled?: boolean;
+  isPublicPcRestricted?: boolean;
+  onTogglePersistence?: () => void;
 }
 
 export function AuditDashboardHeader({
@@ -61,6 +65,10 @@ export function AuditDashboardHeader({
   isPipOpen,
   onOpenMapper,
   onClearSession,
+  lastSavedAt = '',
+  persistenceEnabled = true,
+  isPublicPcRestricted = false,
+  onTogglePersistence,
 }: AuditDashboardHeaderProps) {
   const baselineInputRef = useRef<HTMLInputElement>(null);
   const openIssues = issues.filter((i) => i.status === 'open');
@@ -85,12 +93,34 @@ export function AuditDashboardHeader({
             <span className="mx-1.5 opacity-40">·</span>
             <span className="opacity-90">
               {sheet.strippedPiiSummary.length > 0
-                ? `${sheet.strippedPiiSummary.join(', ')} (학생 번호 기준으로만 검수 · 저장소 미보관)`
-                : '학생 성명은 보관하지 않고 번호 기준으로만 검수합니다 (현재 탭 메모리 전용 · 저장소 미보관).'}
+                ? `${sheet.strippedPiiSummary.join(', ')} (학생 번호 기준 익명 검수)`
+                : '학생 성명은 보관하지 않고 번호 기준으로만 검수합니다.'}
             </span>
+            <span className="mx-1.5 opacity-40">·</span>
+            {isPublicPcRestricted ? (
+              <span className="font-bold text-amber-800 dark:text-amber-200">
+                공용 PC 보안 모드 (메모리 전용 · 저장소 미보관)
+              </span>
+            ) : persistenceEnabled ? (
+              <span className="font-bold text-emerald-800 dark:text-emerald-200 tabular-nums">
+                {lastSavedAt ? `익명 임시저장 ${lastSavedAt}` : '익명 임시저장 켜짐'}
+              </span>
+            ) : (
+              <span className="opacity-80">메모리 전용 (임시저장 꺼짐)</span>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+          {!isPublicPcRestricted && onTogglePersistence && (
+            <button
+              type="button"
+              onClick={onTogglePersistence}
+              className="px-2.5 py-1 rounded-lg border border-teal-300 dark:border-teal-700 bg-white/80 dark:bg-slate-900/60 hover:bg-teal-100/70 dark:hover:bg-teal-900/40 text-teal-800 dark:text-teal-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="성명이 폐기된 익명 검수 진행 상태를 브라우저 IndexedDB에 자동 보관할지 설정합니다"
+            >
+              <span>{persistenceEnabled ? '임시저장 끄기' : '임시저장 켜기'}</span>
+            </button>
+          )}
           <input
             ref={baselineInputRef}
             type="file"

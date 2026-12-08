@@ -11,6 +11,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { GRADE_META_LIST } from '../../data/prompts';
+import { useAuditStore } from '../../stores/useAuditStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import type { GradeLevel } from '../../types/domain';
 import { VibehongLogo } from '../common/VibehongLogo';
@@ -51,6 +52,11 @@ export function GradeSelectionScreen({
   onOpenApiKey,
 }: GradeSelectionScreenProps) {
   const slots = useWorkspaceStore((s) => s.store.slots);
+  const auditSheet = useAuditStore((s) => s.sheet);
+  const auditRecordsCount = useAuditStore((s) => s.records.length);
+  const auditOpenIssueCount = useAuditStore(
+    (s) => s.issues.filter((i) => i.status === 'open').length,
+  );
 
   const recentSlot = useMemo(() => {
     const withWork = slots
@@ -174,6 +180,34 @@ export function GradeSelectionScreen({
               className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
               <span>이어서 작업하기</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+
+        {/* 임시저장된 종합일람표 검수 이어하기 카드 */}
+        {auditSheet && auditRecordsCount > 0 && onStartAudit && (
+          <div className="studio-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border-teal-200 dark:border-teal-800">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 flex items-center justify-center flex-shrink-0">
+                <FileCheck2 size={17} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-teal-700 dark:text-teal-300">
+                  진행 중인 종합일람표 검수 이어하기
+                </p>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate tabular-nums">
+                  {auditSheet.fileName} · {auditSheet.studentCount}명 ({auditRecordsCount}건 · 잔여 오류{' '}
+                  {auditOpenIssueCount}건)
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onStartAudit}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>검수 이어하기</span>
               <ArrowRight size={13} />
             </button>
           </div>

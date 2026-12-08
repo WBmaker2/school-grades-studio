@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { GRADE_12_CURRICULUM } from '../data/curriculum/grade12';
+import { loadCurriculumForGrade } from '../data/curriculum/loader';
 import type { SummarySheetRecord } from '../types/audit';
 import { buildSubjectKeywordIndex } from '../utils/curriculumKeywordIndex';
 import { runLocalSummaryAudit } from '../utils/summaryLocalRules';
@@ -66,8 +66,9 @@ describe('Phase 2 정밀 검수 엔진 (성취도 모순 · 교차 일관성 · 
     expect(issues.some((i) => i.ruleCode === 'STUDENT_TRAIT_CONTRADICTION_HINT')).toBe(true);
   });
 
-  it('2022 개정 교육과정(1~2학년 통합교과 포함) 기반 키워드 인덱스로 전 교과 불일치를 탐지한다', () => {
-    const index = buildSubjectKeywordIndex(GRADE_12_CURRICULUM);
+  it('2022 개정 교육과정(1~2학년 통합교과 포함) 기반 키워드 인덱스로 전 교과 불일치를 탐지한다', async () => {
+    const curriculum12 = await loadCurriculumForGrade(1);
+    const index = buildSubjectKeywordIndex(curriculum12);
     expect(Object.keys(index)).toEqual(expect.arrayContaining(['국어', '수학', '바른생활', '즐거운생활']));
 
     const rec = makeRec({
@@ -75,7 +76,7 @@ describe('Phase 2 정밀 검수 엔진 (성취도 모순 · 교차 일관성 · 
       areaLabel: '수학',
       currentText: '리코더 연주와 합창 활동에서 가락과 박자를 정확히 맞추며 노래를 즐겁게 표현함.',
     });
-    const issues = runLocalSummaryAudit([rec], { curriculum: GRADE_12_CURRICULUM });
+    const issues = runLocalSummaryAudit([rec], { curriculum: curriculum12 });
     expect(issues.some((i) => i.ruleCode === 'SUBJECT_KEYWORD_MISMATCH')).toBe(true);
   });
 

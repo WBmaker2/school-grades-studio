@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { RateLimitWaitReason } from '../services/rateLimiter';
 import type { SubStepState, WorkspaceId } from '../types/domain';
 import type {
   ConfirmModalState,
@@ -31,6 +32,7 @@ interface UiStoreState {
   incomingPresetCode: string | null;
   toast: ToastMessage | null;
   progress: GenerationProgress;
+  rateLimitNotice: { secondsLeft: number; reason: RateLimitWaitReason } | null;
   confirmModal: ConfirmModalState;
   piiModal: PiiModalRequest | null;
   abortController: AbortController | null;
@@ -48,6 +50,9 @@ interface UiStoreState {
   setExternalSyncPending: (pending: boolean) => void;
   setToast: (msg: ToastMessage | null) => void;
   setProgress: (p: GenerationProgress) => void;
+  setRateLimitNotice: (
+    notice: { secondsLeft: number; reason: RateLimitWaitReason } | null,
+  ) => void;
   askConfirm: (message: string, onConfirm: () => void) => void;
   closeConfirm: () => void;
 
@@ -79,6 +84,7 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   incomingPresetCode: null,
   toast: null,
   progress: { active: false, label: '', current: 0, total: 0 },
+  rateLimitNotice: null,
   confirmModal: { isOpen: false, message: '', onConfirm: null },
   piiModal: null,
   abortController: null,
@@ -102,7 +108,12 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setShowCommandPalette: (showCommandPalette) => set({ showCommandPalette }),
   setExternalSyncPending: (externalSyncPending) => set({ externalSyncPending }),
   setToast: (toast) => set({ toast }),
-  setProgress: (progress) => set({ progress }),
+  setProgress: (progress) =>
+    set((s) => ({
+      progress,
+      rateLimitNotice: progress.active ? s.rateLimitNotice : null,
+    })),
+  setRateLimitNotice: (rateLimitNotice) => set({ rateLimitNotice }),
   askConfirm: (message, onConfirm) => set({ confirmModal: { isOpen: true, message, onConfirm } }),
   closeConfirm: () => set({ confirmModal: { isOpen: false, message: '', onConfirm: null } }),
 

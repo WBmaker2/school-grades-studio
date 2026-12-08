@@ -7,7 +7,7 @@ import {
   type TableMatrix,
 } from '../utils/fileParser';
 import { buildLevelDef, createDefaultLevelNames } from '../utils/evalLevels';
-import { GRADE_56_CURRICULUM } from '../data/curriculum/grade56';
+import { loadCurriculumForGrade } from '../data/curriculum/loader';
 
 describe('Evaluation file table parser', () => {
   const def4 = buildLevelDef('4', createDefaultLevelNames());
@@ -26,7 +26,8 @@ describe('Evaluation file table parser', () => {
     );
   });
 
-  it('analyzes achievement standards, rating columns, and missing student numbers', () => {
+  it('analyzes achievement standards, rating columns, and missing student numbers', async () => {
+    const curriculum56 = await loadCurriculumForGrade(5);
     const tables: TableMatrix[] = [
       [
         ['평가요소', '분수의 덧셈과 뺄셈 원리 이해'],
@@ -38,7 +39,7 @@ describe('Evaluation file table parser', () => {
       ],
     ];
 
-    const analysis = analyzeEvalTables(tables, GRADE_56_CURRICULUM, def4);
+    const analysis = analyzeEvalTables(tables, curriculum56, def4);
     expect(analysis.topics).toContain('분수의 덧셈과 뺄셈 원리 이해');
     expect(analysis.standards.some((s) => s.includes('6수01-05'))).toBe(true);
     expect(analysis.ratingCols).toHaveLength(2);

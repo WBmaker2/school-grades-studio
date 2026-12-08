@@ -7,9 +7,11 @@ import { StudioMainContent } from './components/layout/StudioMainContent';
 import { CommandPalette } from './components/modals/CommandPalette';
 import { StudioModals } from './components/modals/StudioModals';
 import { buildDemoWorkspaceSnapshot } from './data/demoSamples';
+import { FALLBACK_MODEL_ID } from './data/models';
 import { useSessionStats } from './hooks/useSessionStats';
 import { useTheme } from './hooks/useTheme';
 import { useToolsActions } from './hooks/useToolsActions';
+import { useAuditStore } from './stores/useAuditStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { useUiStore } from './stores/useUiStore';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
@@ -30,13 +32,21 @@ export function App() {
   const createProjectSlot = useWorkspaceStore((s) => s.createProjectSlot);
 
   const apiKey = useSettingsStore((s) => s.apiKey);
+  const apiKeyMode = useSettingsStore((s) => s.apiKeyMode);
+  const preferredModel = useSettingsStore((s) => s.preferredModel);
+  const enableAutoFallback = useSettingsStore((s) => s.enableAutoFallback);
   const fontScale = useSettingsStore((s) => s.fontScale);
   const hydrateSettings = useSettingsStore((s) => s.hydrateSettings);
 
+  const hydrateAuditSession = useAuditStore((s) => s.hydrateAuditSession);
+  const enforcePublicPcMode = useAuditStore((s) => s.enforcePublicPcMode);
+
   const toast = useUiStore((s) => s.toast);
   const progress = useUiStore((s) => s.progress);
+  const rateLimitNotice = useUiStore((s) => s.rateLimitNotice);
   const showLanding = useUiStore((s) => s.showLanding);
   const setToast = useUiStore((s) => s.setToast);
+  const setRateLimitNotice = useUiStore((s) => s.setRateLimitNotice);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
   const setSubStep = useUiStore((s) => s.setSubStep);
   const setShowLanding = useUiStore((s) => s.setShowLanding);
@@ -50,10 +60,16 @@ export function App() {
     document.documentElement.dataset.fontScale = fontScale;
   }, [fontScale]);
 
+  // 공용 PC 보안 모드 변경 시 검수 세션 임시저장 정책 동기화
+  useEffect(() => {
+    enforcePublicPcMode(apiKeyMode === 'session');
+  }, [apiKeyMode, enforcePublicPcMode]);
+
   // IndexedDB 하이드레이션, URL 프리셋 해시 감지, 멀티탭 BroadcastChannel 동기화
   useEffect(() => {
     void hydrateFromDb();
     void hydrateSettings();
+    void hydrateAuditSession(useSettingsStore.getState().apiKeyMode === 'session');
 
     const checkPresetHash = () => {
       const m = window.location.hash.match(/#preset=([A-Za-z0-9_-]+)/);
@@ -84,7 +100,14 @@ export function App() {
       window.removeEventListener('hashchange', checkPresetHash);
       unsubscribeSync();
     };
-  }, [hydrateFromDb, hydrateSettings, setShowPresetShareModal, setExternalSyncPending, setToast]);
+  }, [
+    hydrateAuditSession,
+    hydrateFromDb,
+    hydrateSettings,
+    setShowPresetShareModal,
+    setExternalSyncPending,
+    setToast,
+  ]);
 
   // 브라우저 저장 공간 오류 시 즉시 토스트 경고
   useEffect(() => {
@@ -96,10 +119,27 @@ export function App() {
   const config = useMemo(
     () => ({
       apiKey,
-      model: selectedModel,
+      model: preferredModel || selectedModel,
+      fallbackModel: FALLBACK_MODEL_ID,
+      enableAutoFallback,
       onModelUsage: recordUsage,
+      onRateLimitWait: (secondsLeft: number, reason: 'rpm' | 'cooldown') =>
+        setRateLimitNotice(secondsLeft > 0 ? { secondsLeft, reason } : null),
+      onFallback: (fromModel: string, toModel: string) =>
+        setToast({
+          type: 'info',
+          message: `${fromModel} 한도 초과로 보조 모델(${toModel})로 자동 전환했습니다.`,
+        }),
     }),
-    [apiKey, selectedModel, recordUsage],
+    [
+      apiKey,
+      preferredModel,
+      selectedModel,
+      enableAutoFallback,
+      recordUsage,
+      setRateLimitNotice,
+      setToast,
+    ],
   );
 
   const toolsAct = useToolsActions({ config });
@@ -148,7 +188,11 @@ export function App() {
   return (
     <div className="min-h-dvh transition-colors duration-200 select-text">
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
-      <ProgressOverlay progress={progress} onAbort={abortActive} />
+      <ProgressOverlay
+        progress={progress}
+        rateLimitNotice={rateLimitNotice}
+        onAbort={abortActive}
+      />
 
       {isLanding ? (
         <GradeSelectionScreen

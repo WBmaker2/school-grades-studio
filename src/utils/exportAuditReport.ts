@@ -250,6 +250,7 @@ export async function downloadCorrectedSummaryHwpx(
       no: r.studentNo,
       level: r.areaLabel,
       text: r.currentText,
+      byteLimit: r.byteLimit,
     }));
 
   if (rows.length === 0) {
