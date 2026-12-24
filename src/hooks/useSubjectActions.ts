@@ -1,6 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
-import type { EvalUploadIssueState } from '../components/workspaces/subject/EvalUploadIssueModal';
-import { loadCurriculumForGrade } from '../data/curriculum/loader';
+import { useMemo, useState } from 'react';
 import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient';
 import {
   generateAdditionalSubject,
@@ -8,34 +6,12 @@ import {
   regenerateSubjectItem,
   type SubjectResumeCursor,
 } from '../services/subjectGenerator';
-import { useSettingsStore } from '../stores/useSettingsStore';
 import { useUiStore } from '../stores/useUiStore';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
-import type { GradeCurriculumMap, LevelMode } from '../types/domain';
-import type { UploadPreviewState } from '../types/neis';
-import {
-  buildLevelPatchFromSuggestion,
-  detectRatingCandidates,
-} from '../utils/evalLevelDetect';
-import {
-  buildLevelDef,
-  DEFAULT_LEVEL_COUNTS,
-  DEFAULT_LEVEL_POSITIONS,
-  evalItemHasContent,
-  makeEvalItem,
-  MAX_EVAL_ITEMS,
-  sumLevelCounts,
-} from '../utils/evalLevels';
-import {
-  analyzeEvalTables,
-  extractEvalItems,
-  extractTablesFromFile,
-  findMissingStudentNumbers,
-  sanitizePersonalInfoFromTables,
-  type TableMatrix,
-} from '../utils/fileParser';
+import { buildLevelDef, evalItemHasContent, sumLevelCounts } from '../utils/evalLevels';
 import { maskPromptPii } from '../utils/piiGuard';
-import { normalizeCell, parseTransferNumbers } from '../utils/text';
+import { normalizeCell } from '../utils/text';
+import { useEvalFileUpload } from './useEvalFileUpload';
 
 export function useSubjectActions(params: {
   config: GeminiRequestConfig;
@@ -47,18 +23,11 @@ export function useSubjectActions(params: {
   const writingStyle = useWorkspaceStore((s) => s.writingStyle);
   const levelMode = useWorkspaceStore((s) => s.levelMode);
   const levelNames = useWorkspaceStore((s) => s.levelNames);
-  const transferNumbers = useWorkspaceStore((s) => s.transferNumbers);
   const subjectData = useWorkspaceStore((s) => s.subjectData);
   const subjectResults = useWorkspaceStore((s) => s.subjectResults);
-  const setLevelMode = useWorkspaceStore((s) => s.setLevelMode);
-  const setLevelNames = useWorkspaceStore((s) => s.setLevelNames);
-  const setTransferNumbers = useWorkspaceStore((s) => s.setTransferNumbers);
-  const setSubjectData = useWorkspaceStore((s) => s.setSubjectData);
   const setSubjectResults = useWorkspaceStore((s) => s.setSubjectResults);
   const setTempSubjectResults = useWorkspaceStore((s) => s.setTempSubjectResults);
   const pushSentenceHistory = useWorkspaceStore((s) => s.pushSentenceHistory);
-
-  const customStandards = useSettingsStore((s) => s.customStandards);
 
   const startAbortable = useUiStore((s) => s.startAbortable);
   const clearAbort = useUiStore((s) => s.clearAbort);
@@ -69,21 +38,8 @@ export function useSubjectActions(params: {
   const requestPiiDecision = useUiStore((s) => s.requestPiiDecision);
 
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isParsingFile, setIsParsingFile] = useState(false);
-  const [uploadPreview, setUploadPreview] = useState<UploadPreviewState | null>(null);
-  const [uploadIssue, setUploadIssue] = useState<EvalUploadIssueState | null>(null);
   const [randomItemCount, setRandomItemCount] = useState(0);
   const [resumeCursor, setResumeCursor] = useState<SubjectResumeCursor | null>(null);
-  const pendingUploadRef = useRef<{
-    itemId: string;
-    fileName: string;
-    sanitizedTables: TableMatrix[];
-    curriculum: GradeCurriculumMap;
-    strippedItems: string[];
-    standards: string[];
-    topicText: string;
-    missingNumbers: number[];
-  } | null>(null);
 
   const levelDef = useMemo(() => buildLevelDef(levelMode, levelNames), [levelMode, levelNames]);
   const levelDuplicated = useMemo(
@@ -95,189 +51,7 @@ export function useSubjectActions(params: {
   const randomPick =
     subjectData.items.length >= 3 ? Math.min(randomItemCount, subjectData.items.length - 1) : 0;
 
-  const handleUploadEvalFile = async (file: File, itemId: string) => {
-    if (!gradeLevel) return;
-    if (file.name.toLowerCase().endsWith('.xls')) {
-      pendingUploadRef.current = null;
-      setUploadIssue({
-        kind: 'xls-unsupported',
-        itemId,
-        fileName: file.name,
-      });
-      return;
-    }
-
-    setIsParsingFile(true);
-    try {
-      const rawTables = await extractTablesFromFile(file);
-      const { sanitizedTables, strippedItems } = sanitizePersonalInfoFromTables(rawTables);
-      const curriculum = await loadCurriculumForGrade(gradeLevel, customStandards);
-      const analysis = analyzeEvalTables(sanitizedTables, curriculum, levelDef);
-      const missingNumbers = findMissingStudentNumbers(sanitizedTables, levelDef);
-
-      if (analysis.ratingCols.length === 0) {
-        const suggestion = detectRatingCandidates(sanitizedTables, levelDef);
-        if (suggestion) {
-          pendingUploadRef.current = {
-            itemId,
-            fileName: file.name,
-            sanitizedTables,
-            curriculum,
-            strippedItems,
-            standards: analysis.standards,
-            topicText: analysis.topics.join('\n'),
-            missingNumbers,
-          };
-          setUploadIssue({
-            kind: 'level-mismatch',
-            itemId,
-            fileName: file.name,
-            suggestion,
-            hasPartialMeta: analysis.standards.length > 0 || analysis.topics.length > 0,
-          });
-          return;
-        }
-      }
-
-      if (!analysis.ratingCols.length && !analysis.standards.length && !analysis.topics.length) {
-        throw new Error(
-          `성취기준 코드나 수준(${levelDef.ids.map((id) => levelDef.labels[id]).join('/')}) 정보를 찾지 못했습니다.`,
-        );
-      }
-      const multiItems = extractEvalItems(sanitizedTables, levelDef);
-      pendingUploadRef.current = null;
-      setUploadPreview({
-        itemId,
-        fileName: file.name,
-        missingNumbers,
-        strippedPersonalInfo: strippedItems,
-        multiItems: multiItems.length >= 2 ? multiItems : null,
-        standards: analysis.standards,
-        topicText: analysis.topics.join('\n'),
-        ratingCols: analysis.ratingCols,
-        selectedCol: 0,
-      });
-    } catch (err) {
-      setToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : '파일을 읽는 중 오류가 발생했습니다.',
-      });
-    } finally {
-      setIsParsingFile(false);
-    }
-  };
-
-  const dismissUploadIssue = () => {
-    setUploadIssue(null);
-    pendingUploadRef.current = null;
-  };
-
-  const continueWithPartialMeta = () => {
-    const pending = pendingUploadRef.current;
-    setUploadIssue(null);
-    pendingUploadRef.current = null;
-    if (!pending) return;
-    setUploadPreview({
-      itemId: pending.itemId,
-      fileName: pending.fileName,
-      missingNumbers: pending.missingNumbers,
-      strippedPersonalInfo: pending.strippedItems,
-      multiItems: null,
-      standards: pending.standards,
-      topicText: pending.topicText,
-      ratingCols: [],
-      selectedCol: 0,
-    });
-  };
-
-  const applyDetectedLevelsAndReparse = (mode: LevelMode, labels: string[]) => {
-    const pending = pendingUploadRef.current;
-    if (!pending) {
-      setUploadIssue(null);
-      return;
-    }
-    const nextNames = buildLevelPatchFromSuggestion(mode, labels, levelNames);
-    const nextDef = buildLevelDef(mode, nextNames);
-    setLevelMode(mode);
-    setLevelNames(nextNames);
-
-    const analysis = analyzeEvalTables(pending.sanitizedTables, pending.curriculum, nextDef);
-    const multiItems = extractEvalItems(pending.sanitizedTables, nextDef);
-    const missingNumbers = findMissingStudentNumbers(pending.sanitizedTables, nextDef);
-
-    if (analysis.ratingCols.length === 0) {
-      setToast({
-        type: 'error',
-        message: `설정한 표기명(${nextDef.ids.map((id) => nextDef.labels[id]).join('/')})과 일치하는 열을 찾지 못했습니다. 표기명을 다시 확인해주세요.`,
-      });
-      return;
-    }
-
-    setUploadIssue(null);
-    pendingUploadRef.current = null;
-    setUploadPreview({
-      itemId: pending.itemId,
-      fileName: pending.fileName,
-      missingNumbers,
-      strippedPersonalInfo: pending.strippedItems,
-      multiItems: multiItems.length >= 2 ? multiItems : null,
-      standards: analysis.standards,
-      topicText: analysis.topics.join('\n'),
-      ratingCols: analysis.ratingCols,
-      selectedCol: 0,
-    });
-    setToast({
-      type: 'success',
-      message: `성취 수준을 ${mode}단계(${nextDef.ids.map((id) => nextDef.labels[id]).join(' · ')})로 변경하고 다시 읽었습니다.`,
-    });
-  };
-
-  const applyUploadPreview = () => {
-    if (!uploadPreview) return;
-    if (uploadPreview.missingNumbers.length > 0) {
-      const merged = parseTransferNumbers(
-        [transferNumbers, ...uploadPreview.missingNumbers].join(','),
-      );
-      setTransferNumbers(merged.join(', '));
-    }
-    if (uploadPreview.multiItems?.length) {
-      const made = uploadPreview.multiItems.slice(0, MAX_EVAL_ITEMS).map((it) => ({
-        ...makeEvalItem(),
-        topic: it.topic.trim(),
-        achievementStandard: it.standard.trim(),
-        counts: { ...DEFAULT_LEVEL_COUNTS, ...it.counts },
-        specificPositions: { ...DEFAULT_LEVEL_POSITIONS, ...it.positions },
-      }));
-      setSubjectData({ items: made });
-      setUploadPreview(null);
-      setToast({ type: 'success', message: `평가요소 ${made.length}개가 자동으로 구성되었습니다.` });
-      return;
-    }
-
-    const col = uploadPreview.ratingCols[uploadPreview.selectedCol];
-    setSubjectData((prev) => {
-      const items = [...prev.items];
-      const idx = Math.max(
-        0,
-        items.findIndex((it) => it.id === uploadPreview.itemId),
-      );
-      const target = items[idx] || makeEvalItem();
-      items[idx] = {
-        ...target,
-        topic: uploadPreview.topicText.trim() || target.topic,
-        achievementStandard: uploadPreview.standards.length
-          ? uploadPreview.standards.join('\n')
-          : target.achievementStandard,
-        counts: col ? { ...target.counts, ...col.counts } : target.counts,
-        specificPositions: col
-          ? { ...target.specificPositions, ...col.positions }
-          : target.specificPositions,
-      };
-      return { items };
-    });
-    setUploadPreview(null);
-    setToast({ type: 'success', message: '평가표 내용이 해당 항목에 적용되었습니다.' });
-  };
+  const evalUpload = useEvalFileUpload(levelDef);
 
   const runSubjectGeneration = async (useResume: boolean) => {
     if (!gradeLevel) return;
@@ -468,16 +242,8 @@ export function useSubjectActions(params: {
     randomPick,
     setRandomItemCount,
     isGenerating,
-    isParsingFile,
     canResume: Boolean(resumeCursor),
-    uploadPreview,
-    setUploadPreview,
-    uploadIssue,
-    dismissUploadIssue,
-    applyDetectedLevelsAndReparse,
-    continueWithPartialMeta,
-    handleUploadEvalFile,
-    applyUploadPreview,
+    ...evalUpload,
     generateSubject: () => runSubjectGeneration(false),
     resumeSubject: () => runSubjectGeneration(true),
     addMoreSubject,

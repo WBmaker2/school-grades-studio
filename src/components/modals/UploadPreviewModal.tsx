@@ -1,7 +1,28 @@
-import { ShieldCheck, XCircle } from 'lucide-react';
+import { ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import type { LevelDef } from '../../types/domain';
-import type { UploadPreviewState } from '../../types/neis';
+import type { StandardMatchSource, UploadPreviewState } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
+
+const SOURCE_BADGE: Record<
+  Exclude<StandardMatchSource, 'none'>,
+  { label: string; className: string }
+> = {
+  plan: {
+    label: '수행평가 계획 매칭',
+    className:
+      'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800',
+  },
+  code: {
+    label: '코드 매칭',
+    className:
+      'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800',
+  },
+  curriculum: {
+    label: '교육과정 매칭',
+    className:
+      'bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800',
+  },
+};
 
 interface UploadPreviewModalProps {
   preview: UploadPreviewState | null;
@@ -52,6 +73,17 @@ export function UploadPreviewModal({
           </div>
         )}
 
+        {preview.usedPlanAssist && (preview.planStandardCount ?? 0) > 0 && (
+          <div className="bg-teal-50 dark:bg-teal-950/45 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-start gap-2">
+            <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" />
+            <span>
+              미리 올린 수행평가 계획의 성취기준{' '}
+              <strong>{preview.planStandardCount}개</strong>를 도움자료로 활용해 NEIS 평가표 열의
+              성취기준을 보완 매칭했습니다. (아래에서 직접 수정할 수 있습니다)
+            </span>
+          </div>
+        )}
+
         {preview.multiItems ? (
           <div className="space-y-3">
             <p className="text-sm font-bold text-indigo-800 dark:text-indigo-300">
@@ -77,10 +109,31 @@ export function UploadPreviewModal({
                     <XCircle size={16} />
                   </button>
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                  <span className="font-bold text-indigo-700 dark:text-indigo-300 mr-1">성취기준</span>
-                  {it.standard || '-'}
-                </p>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-bold text-indigo-700 dark:text-indigo-300">성취기준</span>
+                    {it.standardSource && it.standardSource !== 'none' && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${SOURCE_BADGE[it.standardSource].className}`}
+                      >
+                        {SOURCE_BADGE[it.standardSource].label}
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    value={it.standard}
+                    onChange={(e) =>
+                      onChange({
+                        ...preview,
+                        multiItems: preview.multiItems!.map((x, j) =>
+                          j === i ? { ...x, standard: e.target.value } : x,
+                        ),
+                      })
+                    }
+                    className="surface-input w-full h-14 p-2.5 border rounded-xl text-xs leading-relaxed"
+                    placeholder="자동 매칭된 성취기준이 없다면 직접 입력하거나 수행평가 계획을 먼저 업로드하세요."
+                  />
+                </div>
                 <textarea
                   value={it.topic}
                   onChange={(e) =>

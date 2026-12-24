@@ -100,23 +100,23 @@ export function EvalItemCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={handleClickUpload}
-              disabled={isParsing}
-              className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="NEIS [교과평가 - 교과별 평가] 엑셀(.xlsx/.csv)·한글(.hwpx)·워드(.docx) 파일 자동 인식 (개인정보 열 자동 제외)"
-            >
-              {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-              <span>NEIS - 교과평가 - 교과별 평가 파일 업로드</span>
-            </button>
-            <button
-              type="button"
               onClick={() => planFileRef.current?.click()}
               disabled={isParsingPlan}
               className="px-2.5 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/80 dark:bg-teal-950/50 text-teal-700 dark:text-teal-200 text-xs font-bold hover:bg-teal-100 dark:hover:bg-teal-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="수행평가 계획(.hwpx/.docx/.pdf/.xlsx/.csv/.txt)에서 해당 과목 내용만 발췌해 AI 참고자료로 활용"
+              title="1단계: 수행평가 계획(.hwpx/.docx/.pdf/.xlsx/.csv/.txt)에서 해당 과목 내용만 발췌해 AI 참고자료 및 NEIS 성취기준 매칭 도움자료로 활용"
             >
               {isParsingPlan ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
               <span>수행평가 계획 파일 업로드</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClickUpload}
+              disabled={isParsing}
+              className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="2단계: NEIS [교과평가 - 교과별 평가] 엑셀(.xlsx/.csv)·한글(.hwpx)·워드(.docx) 파일 자동 인식 (개인정보 열 자동 제외)"
+            >
+              {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+              <span>NEIS - 교과평가 - 교과별 평가 파일 업로드</span>
             </button>
             <button
               type="button"
@@ -168,21 +168,21 @@ export function EvalItemCard({
 
         <div className="space-y-0.5 sm:text-right text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
           <p>
-            <span className="font-semibold text-slate-600 dark:text-slate-300">
-              NEIS 평가표:
-            </span>{' '}
-            .xlsx·.csv·.hwpx·.docx 지원 (.xls는 변환 안내) · 현재 인식 기준:{' '}
-            <span className="font-bold text-indigo-700 dark:text-indigo-300">{levelLabelsText}</span>
-          </p>
-          <p>
             <span className="font-semibold text-teal-700 dark:text-teal-300">
-              수행평가 계획:
+              1) 수행평가 계획:
             </span>{' '}
             전체 계획표를 그대로 올려도{' '}
             <span className="font-bold text-teal-700 dark:text-teal-300">
               ‘{currentSubject}’ 내용만 자동 발췌
-            </span>
-            해 AI에 전달 (다른 과목 미전송)
+            </span>{' '}
+            (AI 참고·성취기준 매칭 도움)
+          </p>
+          <p>
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              2) NEIS 평가표:
+            </span>{' '}
+            .xlsx·.csv·.hwpx·.docx 지원 (.xls는 변환 안내) · 현재 인식 기준:{' '}
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">{levelLabelsText}</span>
           </p>
         </div>
       </div>
@@ -302,6 +302,9 @@ export function EvalItemCard({
               {item.performancePlanContext}
             </p>
           )}
+          <p className="text-[10.5px] font-semibold text-teal-700 dark:text-teal-300">
+            ※ 오른쪽 NEIS 평가표 업로드 시 이 계획의 성취기준을 도움자료로 활용해 자동으로 매칭합니다.
+          </p>
         </div>
       )}
 

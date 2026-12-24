@@ -1,5 +1,11 @@
 import type { GradeCurriculumMap, LevelDef } from '../types/domain';
 import type { MultiItemPreview, RatingColumnPreview } from '../types/neis';
+import {
+  extractPlanStandardEntries,
+  formatStandardEntry,
+  matchHeaderToStandards,
+  STANDARD_CODE_GLOBAL,
+} from './planStandardMatcher';
 import { normalizeCell } from './text';
 
 export type TableMatrix = string[][];
@@ -250,6 +256,16 @@ export function findStudentNoCol(table: TableMatrix): number {
   return 0;
 }
 
+const TITLE_NOISE_REGEX = /(교과별\s*평가|평가결과|학년도|학기\s*교과|출력일시|초등학교)/;
+
+function isUsefulHeaderCell(val: string): boolean {
+  const trimmed = val.trim();
+  if (!trimmed) return false;
+  if (/^\d+$/.test(trimmed)) return false;
+  if (TITLE_NOISE_REGEX.test(trimmed) && trimmed.length <= 24) return false;
+  return true;
+}
+
 function buildColumnStats(
   table: TableMatrix,
   colIdx: number,
@@ -286,32 +302,34 @@ function buildColumnStats(
     positions[id] = posList[id].join(', ');
   });
 
-  let headerLabel = '';
-  for (let r = Math.max(0, firstRatingRow - 1); r >= 0; r--) {
+  const headerParts: string[] = [];
+  for (let r = Math.max(0, firstRatingRow - 1); r >= 0 && headerParts.length < 2; r--) {
     const candidate = (table[r]?.[colIdx] || '').trim();
-    if (candidate) {
-      headerLabel = candidate;
-      break;
+    if (!isUsefulHeaderCell(candidate)) continue;
+    if (!headerParts.includes(candidate)) {
+      headerParts.push(candidate);
     }
   }
-  if (!headerLabel) headerLabel = `열 ${colIdx + 1}`;
-  return { label: headerLabel, studentCount, counts, positions };
+  const headerLabel = headerParts[0] || `열 ${colIdx + 1}`;
+  const headerContext = [...headerParts].reverse().join(' ');
+  return { label: headerLabel, headerContext, studentCount, counts, positions };
 }
 
 export function analyzeEvalTables(
   tables: TableMatrix[],
   curriculum: GradeCurriculumMap | undefined,
   levelDef: LevelDef,
-): { standards: string[]; topics: string[]; ratingCols: RatingColumnPreview[] } {
+  planContext?: string,
+): {
+  standards: string[];
+  topics: string[];
+  ratingCols: RatingColumnPreview[];
+  planStandardCount: number;
+} {
   const flatText = tables.flat(2).join('\n');
-  const codeRegex = /\b[246][가-힣]{1,2}\d{2}-\d{2}\b/g;
-  const codes = [...new Set(flatText.match(codeRegex) || [])];
-
-  const allStandards = curriculum ? Object.values(curriculum).flat() : [];
-  const standards = codes.map((code) => {
-    const hit = allStandards.find((s) => s.code === code);
-    return hit ? `[${hit.code}] ${hit.text}` : `[${code}]`;
-  });
+  const planEntries = extractPlanStandardEntries(planContext, curriculum);
+  const codes = [...new Set(flatText.match(STANDARD_CODE_GLOBAL) || [])];
+  const standards = codes.map((code) => formatStandardEntry(code, planEntries, curriculum));
 
   const topics: string[] = [];
   const ratingCols: RatingColumnPreview[] = [];
@@ -336,10 +354,38 @@ export function analyzeEvalTables(
     }
   }
 
-  return { standards, topics, ratingCols };
+  // 표 안에 직접 성취기준 코드가 없으면, 수행평가 계획 도움자료로 열 제목·평가요소를 매칭 보완
+  if (standards.length === 0) {
+    const matched = new Set<string>();
+    for (const col of ratingCols) {
+      const res = matchHeaderToStandards(col.headerContext || col.label, planEntries, curriculum);
+      if (res.standard) {
+        for (const line of res.standard.split('\n')) {
+          if (line.trim()) matched.add(line.trim());
+        }
+      }
+    }
+    for (const t of topics) {
+      const res = matchHeaderToStandards(t, planEntries, curriculum);
+      if (res.standard) {
+        for (const line of res.standard.split('\n')) {
+          if (line.trim()) matched.add(line.trim());
+        }
+      }
+    }
+    standards.push(...matched);
+  }
+
+  return { standards, topics, ratingCols, planStandardCount: planEntries.length };
 }
 
-export function extractEvalItems(tables: TableMatrix[], levelDef: LevelDef): MultiItemPreview[] {
+export function extractEvalItems(
+  tables: TableMatrix[],
+  levelDef: LevelDef,
+  curriculum?: GradeCurriculumMap,
+  planContext?: string,
+): MultiItemPreview[] {
+  const planEntries = extractPlanStandardEntries(planContext, curriculum);
   const items: MultiItemPreview[] = [];
   for (const table of tables) {
     const noCol = findStudentNoCol(table);
@@ -348,11 +394,16 @@ export function extractEvalItems(tables: TableMatrix[], levelDef: LevelDef): Mul
       if (c === noCol) continue;
       const stats = buildColumnStats(table, c, noCol, levelDef);
       if (!stats) continue;
-      const codeMatch = stats.label.match(/[246][가-힣]{1,2}\d{2}-\d{2}/);
+      const queryText = stats.headerContext || stats.label;
+      const matched = matchHeaderToStandards(queryText, planEntries, curriculum);
+      const cleanedTopic = stats.label
+        .replace(/\[?[246][가-힣]{1,2}\d{2}-\d{2}(?:-\d{2})?\]?/g, '')
+        .trim();
       items.push({
         label: stats.label,
-        standard: codeMatch ? `[${codeMatch[0]}]` : '',
-        topic: stats.label.replace(/\[?[246][가-힣]{1,2}\d{2}-\d{2}\]?/, '').trim(),
+        standard: matched.standard,
+        standardSource: matched.source,
+        topic: cleanedTopic || stats.label,
         counts: stats.counts,
         positions: stats.positions,
       });

@@ -92,14 +92,18 @@ export interface ApiTestStatus {
 
 export interface RatingColumnPreview {
   label: string;
+  headerContext?: string;
   studentCount: number;
   counts: Record<string, number>;
   positions: Record<string, string>;
 }
 
+export type StandardMatchSource = 'code' | 'plan' | 'curriculum' | 'none';
+
 export interface MultiItemPreview {
   label: string;
   standard: string;
+  standardSource?: StandardMatchSource;
   topic: string;
   counts: Record<string, number>;
   positions: Record<string, string>;
@@ -112,6 +116,8 @@ export interface UploadPreviewState {
   strippedPersonalInfo?: string[];
   multiItems: MultiItemPreview[] | null;
   standards: string[];
+  usedPlanAssist?: boolean;
+  planStandardCount?: number;
   topicText: string;
   ratingCols: RatingColumnPreview[];
   selectedCol: number;
