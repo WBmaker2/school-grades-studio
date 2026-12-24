@@ -1,4 +1,5 @@
-import { Activity, ShieldCheck } from 'lucide-react';
+import { Activity, History, ShieldCheck } from 'lucide-react';
+import { useUiStore } from '../../stores/useUiStore';
 import type { SessionStats } from '../../types/neis';
 
 interface StudioFooterProps {
@@ -8,6 +9,7 @@ interface StudioFooterProps {
 }
 
 export function StudioFooter({ selectedModel, lastSavedAt, sessionStats }: StudioFooterProps) {
+  const setShowChangelogModal = useUiStore((s) => s.setShowChangelogModal);
   const dailyPct = Math.min(100, Math.round((sessionStats.dailyCalls / sessionStats.dailyLimit) * 100));
   const quotaTone =
     dailyPct >= 95
@@ -45,6 +47,15 @@ export function StudioFooter({ selectedModel, lastSavedAt, sessionStats }: Studi
         {lastSavedAt && <span>저장 {lastSavedAt}</span>}
         <span>·</span>
         <span>{selectedModel}</span>
+        <span>·</span>
+        <button
+          type="button"
+          onClick={() => setShowChangelogModal(true)}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+        >
+          <History size={11} />
+          <span>업데이트 내역</span>
+        </button>
       </div>
     </footer>
   );

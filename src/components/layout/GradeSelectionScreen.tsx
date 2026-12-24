@@ -4,6 +4,7 @@ import {
   Clock,
   FileCheck2,
   GraduationCap,
+  History,
   KeyRound,
   Moon,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GRADE_META_LIST } from '../../data/prompts';
 import { useAuditStore } from '../../stores/useAuditStore';
+import { useUiStore } from '../../stores/useUiStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import type { GradeLevel } from '../../types/domain';
 import { VibehongLogo } from '../common/VibehongLogo';
@@ -52,6 +54,7 @@ export function GradeSelectionScreen({
   onOpenApiKey,
 }: GradeSelectionScreenProps) {
   const slots = useWorkspaceStore((s) => s.store.slots);
+  const setShowChangelogModal = useUiStore((s) => s.setShowChangelogModal);
   const auditSheet = useAuditStore((s) => s.sheet);
   const auditRecordsCount = useAuditStore((s) => s.records.length);
   const auditOpenIssueCount = useAuditStore(
@@ -100,6 +103,14 @@ export function GradeSelectionScreen({
           <VibehongLogo size="md" />
         </button>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowChangelogModal(true)}
+            className="nav-utility-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+          >
+            <History size={14} />
+            <span>업데이트 내역</span>
+          </button>
           <button
             type="button"
             onClick={onOpenApiKey}

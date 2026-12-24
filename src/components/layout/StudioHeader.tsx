@@ -8,6 +8,7 @@ import {
   Database,
   FileCheck2,
   Heart,
+  History,
   KeyRound,
   Layers,
   Lock,
@@ -121,6 +122,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
   const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
   const setShowCommandPalette = useUiStore((s) => s.setShowCommandPalette);
+  const setShowChangelogModal = useUiStore((s) => s.setShowChangelogModal);
   const setExternalSyncPending = useUiStore((s) => s.setExternalSyncPending);
   const setToast = useUiStore((s) => s.setToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
@@ -311,6 +313,17 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                           {customRulesCount}
                         </span>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setShowChangelogModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <History size={14} className="text-sky-500" />
+                      <span>업데이트 내역</span>
                     </button>
                   </div>
                 )}

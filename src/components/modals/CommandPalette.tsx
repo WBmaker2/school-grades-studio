@@ -7,6 +7,7 @@ import {
   FileCheck2,
   FolderKanban,
   Heart,
+  History,
   KeyRound,
   Layers,
   Moon,
@@ -48,6 +49,7 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
   const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const setShowChangelogModal = useUiStore((s) => s.setShowChangelogModal);
   const setHeaderFolded = useUiStore((s) => s.setHeaderFolded);
   const headerFolded = useUiStore((s) => s.headerFolded);
   const setToast = useUiStore((s) => s.setToast);
@@ -187,6 +189,14 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
         run: () => setShowApiKeyModal(true),
       },
       {
+        id: 'tool-changelog',
+        group: '도구 · 설정',
+        label: '업데이트 내역 보기',
+        keywords: '업데이트 내역 변경 히스토리 버전 changelog release',
+        icon: History,
+        run: () => setShowChangelogModal(true),
+      },
+      {
         id: 'view-font',
         group: '화면 보기',
         label: `글자 크기 전환 (현재: ${fontScale === 'large' ? '크게' : '보통'})`,
@@ -260,6 +270,7 @@ export function CommandPalette({ darkMode, onToggleDarkMode }: CommandPalettePro
     setShowCustomRulesModal,
     setShowWorkspaceModal,
     setShowApiKeyModal,
+    setShowChangelogModal,
     toggleFontScale,
     toggleCoachEnabled,
     onToggleDarkMode,

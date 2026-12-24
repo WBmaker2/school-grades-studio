@@ -10,6 +10,9 @@ import { PiiWarningModal } from './PiiWarningModal';
 const CustomRulesModal = lazy(() =>
   import('./CustomRulesModal').then((m) => ({ default: m.CustomRulesModal })),
 );
+const ChangelogModal = lazy(() =>
+  import('./ChangelogModal').then((m) => ({ default: m.ChangelogModal })),
+);
 const OfficerEvalModal = lazy(() =>
   import('./OfficerEvalModal').then((m) => ({ default: m.OfficerEvalModal })),
 );
@@ -46,12 +49,14 @@ export function StudioModals({ config, onCopy }: StudioModalsProps) {
   const showOfficerModal = useUiStore((s) => s.showOfficerModal);
   const showCustomRulesModal = useUiStore((s) => s.showCustomRulesModal);
   const showPresetShareModal = useUiStore((s) => s.showPresetShareModal);
+  const showChangelogModal = useUiStore((s) => s.showChangelogModal);
   const confirmModal = useUiStore((s) => s.confirmModal);
   const setShowApiKeyModal = useUiStore((s) => s.setShowApiKeyModal);
   const setShowWorkspaceModal = useUiStore((s) => s.setShowWorkspaceModal);
   const setShowOfficerModal = useUiStore((s) => s.setShowOfficerModal);
   const setShowCustomRulesModal = useUiStore((s) => s.setShowCustomRulesModal);
   const setShowPresetShareModal = useUiStore((s) => s.setShowPresetShareModal);
+  const setShowChangelogModal = useUiStore((s) => s.setShowChangelogModal);
   const setToast = useUiStore((s) => s.setToast);
   const askConfirm = useUiStore((s) => s.askConfirm);
   const closeConfirm = useUiStore((s) => s.closeConfirm);
@@ -121,6 +126,12 @@ export function StudioModals({ config, onCopy }: StudioModalsProps) {
           />
         )}
         {showPresetShareModal && <PresetShareModal />}
+        {showChangelogModal && (
+          <ChangelogModal
+            open={showChangelogModal}
+            onClose={() => setShowChangelogModal(false)}
+          />
+        )}
       </Suspense>
 
       <PiiWarningModal />
