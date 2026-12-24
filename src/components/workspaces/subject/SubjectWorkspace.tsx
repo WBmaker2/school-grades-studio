@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useRef } from 'react';
 import { useSubjectActions } from '../../../hooks/useSubjectActions';
 import type { useToolsActions } from '../../../hooks/useToolsActions';
 import type { GeminiRequestConfig } from '../../../services/geminiClient';
@@ -14,6 +14,9 @@ import { SubjectSetupView } from './SubjectSetupView';
 
 const UploadPreviewModal = lazy(() =>
   import('../../modals/UploadPreviewModal').then((m) => ({ default: m.UploadPreviewModal })),
+);
+const EvalUploadIssueModal = lazy(() =>
+  import('./EvalUploadIssueModal').then((m) => ({ default: m.EvalUploadIssueModal })),
 );
 
 interface SubjectWorkspaceProps {
@@ -48,6 +51,8 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
 
   const transferList = useMemo(() => parseTransferNumbers(transferNumbers), [transferNumbers]);
   const subjectAct = useSubjectActions({ config, transferList });
+  const retryFileInputRef = useRef<HTMLInputElement>(null);
+  const retryItemIdRef = useRef<string>('');
 
   const subjectDuplicates = useMemo(
     () => analyzeDuplicates(subjectResults, (item, idx) => `${(item.position ?? idx) + 1}번`),
@@ -184,6 +189,36 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
           onExportExcel={() => toolsAct.handleExportExcel('vibehong_교과평가', tempSubjectResults, 1500)}
           onExportHwp={() => toolsAct.handleExportHwp('vibehong_교과평가', tempSubjectResults, 1500)}
         />
+      )}
+
+      <input
+        ref={retryFileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv,.docx,.hwpx"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (retryFileInputRef.current) retryFileInputRef.current.value = '';
+          if (file && retryItemIdRef.current) {
+            void subjectAct.handleUploadEvalFile(file, retryItemIdRef.current);
+          }
+        }}
+      />
+
+      {subjectAct.uploadIssue && (
+        <Suspense fallback={null}>
+          <EvalUploadIssueModal
+            issue={subjectAct.uploadIssue}
+            levelDef={subjectAct.levelDef}
+            onClose={subjectAct.dismissUploadIssue}
+            onRetryPickFile={(itemId) => {
+              retryItemIdRef.current = itemId;
+              retryFileInputRef.current?.click();
+            }}
+            onApplyLevelsAndReparse={subjectAct.applyDetectedLevelsAndReparse}
+            onContinueWithPartialMeta={subjectAct.continueWithPartialMeta}
+          />
+        </Suspense>
       )}
 
       {subjectAct.uploadPreview && (

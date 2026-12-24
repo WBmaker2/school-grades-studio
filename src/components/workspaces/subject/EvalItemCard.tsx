@@ -4,7 +4,7 @@ import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
 import { sumLevelCounts } from '../../../utils/evalLevels';
-import { EvalUploadGuideModal } from './EvalUploadGuideModal';
+import { EvalUploadGuideModal, isEvalUploadGuideSeen } from './EvalUploadGuideModal';
 import { StandardPickerPanel } from './StandardPickerPanel';
 
 interface EvalItemCardProps {
@@ -34,6 +34,7 @@ export function EvalItemCard({
   const customStandards = useSettingsStore((s) => s.customStandards);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
   const [showUploadGuide, setShowUploadGuide] = useState(false);
+  const [guideMode, setGuideMode] = useState<'onboarding' | 'manual'>('manual');
   const [curriculum, setCurriculum] = useState<GradeCurriculumMap>({});
 
   useEffect(() => {
@@ -66,62 +67,85 @@ export function EvalItemCard({
   };
 
   const totalStudents = sumLevelCounts(item.counts, levelDef);
+  const levelLabelsText = levelDef.ids.map((id) => levelDef.labels[id]).join(' · ');
+
+  const handleClickUpload = () => {
+    if (!isEvalUploadGuideSeen()) {
+      setGuideMode('onboarding');
+      setShowUploadGuide(true);
+      return;
+    }
+    fileRef.current?.click();
+  };
 
   return (
     <div className="surface-card rounded-2xl border p-4 sm:p-5 space-y-4 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-700/80">
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-extrabold">
-            평가요소 {index + 1}
-          </span>
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            총 {totalStudents}명
-          </span>
-        </div>
+      <div className="pb-3 border-b border-slate-200/80 dark:border-slate-700/80 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-extrabold">
+              평가요소 {index + 1}
+            </span>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              총 {totalStudents}명
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={isParsing}
-            className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title="엑셀(.xlsx/.csv)·한글(.hwpx)·워드(.docx) 평가표 자동 인식 (개인정보 열 자동 제외)"
-          >
-            {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-            <span>평가표 불러오기</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowUploadGuide(true)}
-            className="nav-utility-btn px-2 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-            title="평가표 불러오기 사용법 및 샘플 엑셀 다운로드"
-            aria-label="평가표 불러오기 사용법"
-          >
-            <HelpCircle size={13} />
-            <span className="hidden sm:inline">사용법</span>
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx,.csv,.docx,.hwpx"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (fileRef.current) fileRef.current.value = '';
-              if (file) onUploadFile(file);
-            }}
-          />
-          {total > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={onRemove}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
-              title="평가요소 삭제"
+              onClick={handleClickUpload}
+              disabled={isParsing}
+              className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="NEIS [교과평가 - 교과별 평가] 엑셀(.xlsx/.csv)·한글(.hwpx)·워드(.docx) 파일 자동 인식 (개인정보 열 자동 제외)"
             >
-              <Trash2 size={15} />
+              {isParsing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+              <span>NEIS - 교과평가 - 교과별 평가 파일 업로드</span>
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => {
+                setGuideMode('manual');
+                setShowUploadGuide(true);
+              }}
+              className="nav-utility-btn px-2 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              title="평가표 불러오기 사용법 및 샘플 엑셀 다운로드"
+              aria-label="평가표 불러오기 사용법"
+            >
+              <HelpCircle size={13} />
+              <span className="hidden sm:inline">사용법</span>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.docx,.hwpx"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (fileRef.current) fileRef.current.value = '';
+                if (file) onUploadFile(file);
+              }}
+            />
+            {total > 1 && (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                title="평가요소 삭제"
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
         </div>
+
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed sm:text-right">
+          <span className="font-semibold text-slate-600 dark:text-slate-300">
+            .xlsx·.csv·.hwpx·.docx
+          </span>{' '}
+          지원 (.xls는 변환 안내) · 현재 인식 기준:{' '}
+          <span className="font-bold text-indigo-700 dark:text-indigo-300">{levelLabelsText}</span>
+        </p>
       </div>
 
       <div className="space-y-2.5">
@@ -237,6 +261,7 @@ export function EvalItemCard({
       <EvalUploadGuideModal
         open={showUploadGuide}
         levelDef={levelDef}
+        mode={guideMode}
         onClose={() => setShowUploadGuide(false)}
         onPickFile={() => fileRef.current?.click()}
       />

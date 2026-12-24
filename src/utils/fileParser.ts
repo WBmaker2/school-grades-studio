@@ -228,7 +228,7 @@ export function sanitizePersonalInfoFromTables(tables: TableMatrix[]): {
   return { sanitizedTables, strippedItems: [...strippedSet] };
 }
 
-function matchLevelId(rawCell: string, levelDef: LevelDef): string | null {
+export function matchLevelId(rawCell: string, levelDef: LevelDef): string | null {
   const norm = normalizeCell(rawCell).toLowerCase();
   if (!norm) return null;
   for (const id of levelDef.ids) {
@@ -238,7 +238,7 @@ function matchLevelId(rawCell: string, levelDef: LevelDef): string | null {
   return null;
 }
 
-function findStudentNoCol(table: TableMatrix): number {
+export function findStudentNoCol(table: TableMatrix): number {
   for (let r = 0; r < Math.min(4, table.length); r++) {
     for (let c = 0; c < table[r].length; c++) {
       const norm = normalizeCell(table[r][c]);

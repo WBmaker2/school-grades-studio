@@ -1,13 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { useUiStore } from '../../../stores/useUiStore';
 import type { LevelDef } from '../../../types/domain';
 import { downloadSampleEvalExcel } from '../../../utils/exportFiles';
 import { ModalDialog } from '../../common/ModalDialog';
 
+export const EVAL_UPLOAD_GUIDE_SEEN_KEY = 'vibehong_eval_upload_guide_seen_v1';
+
+export function isEvalUploadGuideSeen(): boolean {
+  try {
+    return localStorage.getItem(EVAL_UPLOAD_GUIDE_SEEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setEvalUploadGuideSeen(seen: boolean): void {
+  try {
+    if (seen) {
+      localStorage.setItem(EVAL_UPLOAD_GUIDE_SEEN_KEY, 'true');
+    } else {
+      localStorage.removeItem(EVAL_UPLOAD_GUIDE_SEEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 interface EvalUploadGuideModalProps {
   open: boolean;
   levelDef: LevelDef;
+  mode?: 'onboarding' | 'manual';
   onClose: () => void;
   onPickFile: () => void;
 }
@@ -15,11 +38,19 @@ interface EvalUploadGuideModalProps {
 export function EvalUploadGuideModal({
   open,
   levelDef,
+  mode = 'manual',
   onClose,
   onPickFile,
 }: EvalUploadGuideModalProps) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [dontShowAgain, setDontShowAgain] = useState(true);
   const setToast = useUiStore((s) => s.setToast);
+
+  useEffect(() => {
+    if (open) {
+      setDontShowAgain(mode === 'onboarding' ? true : isEvalUploadGuideSeen());
+    }
+  }, [open, mode]);
 
   const labels = levelDef.ids.map((id) => levelDef.labels[id]);
   const sampleRows = [
@@ -62,8 +93,11 @@ export function EvalUploadGuideModal({
             >
               평가표 불러오기 사용 방법
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              평소 사용하시는 학급 평가표 파일을 올리면 성취기준·평가 내용·번호별 수준을 자동으로 채워줍니다.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+              <strong className="text-indigo-700 dark:text-indigo-300">
+                NEIS - 교과평가 - 교과별 평가
+              </strong>
+              (학생별로 각 영역의 결과가 정리된 파일) 또는 일반 학급 평가표를 올리면 성취기준·평가 내용·번호별 수준을 자동으로 채워줍니다.
             </p>
           </div>
         </div>
@@ -80,7 +114,7 @@ export function EvalUploadGuideModal({
             </span>
           ))}
           <span className="text-slate-400 dark:text-slate-500 font-medium">
-            · 구형 .xls는 엑셀에서 .xlsx로 다시 저장해주세요.
+            · 구형 .xls 선택 시 변환 방법을 바로 안내해 드립니다.
           </span>
         </div>
 
@@ -176,6 +210,23 @@ export function EvalUploadGuideModal({
           </p>
         </div>
 
+        {/* 최초 1회 자동 노출 옵션 */}
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-1">
+          <input
+            type="checkbox"
+            checked={dontShowAgain}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setDontShowAgain(next);
+              if (mode === 'manual') {
+                setEvalUploadGuideSeen(next);
+              }
+            }}
+            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+          />
+          <span>업로드 버튼 클릭 시 이 안내를 다시 보지 않고 바로 파일 선택하기</span>
+        </label>
+
         {/* 하단 액션 */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/80">
           <button
@@ -199,6 +250,9 @@ export function EvalUploadGuideModal({
             <button
               type="button"
               onClick={() => {
+                if (mode === 'onboarding') {
+                  setEvalUploadGuideSeen(dontShowAgain);
+                }
                 onClose();
                 onPickFile();
               }}
