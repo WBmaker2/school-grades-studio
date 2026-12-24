@@ -118,6 +118,7 @@ export interface UploadPreviewState {
   standards: string[];
   usedPlanAssist?: boolean;
   planStandardCount?: number;
+  levelMappingNotice?: string;
   topicText: string;
   ratingCols: RatingColumnPreview[];
   selectedCol: number;

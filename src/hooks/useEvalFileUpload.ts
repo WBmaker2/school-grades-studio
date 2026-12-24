@@ -25,6 +25,7 @@ import {
   sanitizePersonalInfoFromTables,
   type TableMatrix,
 } from '../utils/fileParser';
+import { parseNeisSubjectBlockTables } from '../utils/neisSubjectParser';
 import { parseTransferNumbers } from '../utils/text';
 
 interface PendingEvalUpload {
@@ -76,6 +77,33 @@ export function useEvalFileUpload(levelDef: LevelDef) {
       const rawTables = await extractTablesFromFile(file);
       const { sanitizedTables, strippedItems } = sanitizePersonalInfoFromTables(rawTables);
       const curriculum = await loadCurriculumForGrade(gradeLevel, customStandards);
+      // 1순위: NEIS [교과평가 - 교과별 평가] 세로 학생 블록 형식 전용 파서
+      const neisBlock = parseNeisSubjectBlockTables(
+        sanitizedTables,
+        curriculum,
+        levelDef,
+        planContext,
+      );
+      if (neisBlock) {
+        pendingUploadRef.current = null;
+        setUploadPreview({
+          itemId,
+          fileName: file.name,
+          missingNumbers: neisBlock.missingNumbers,
+          strippedPersonalInfo: strippedItems,
+          multiItems: neisBlock.items.length >= 2 ? neisBlock.items : null,
+          standards: neisBlock.standards,
+          usedPlanAssist: Boolean(planContext),
+          planStandardCount: neisBlock.planStandardCount,
+          levelMappingNotice: neisBlock.levelMappingNotice,
+          topicText: neisBlock.topics.join('\n'),
+          ratingCols: neisBlock.ratingCols,
+          selectedCol: 0,
+        });
+        return;
+      }
+
+      // 2순위: 가로형(학생 행 × 평가요소 열) 일반 평가표 파서
       const analysis = analyzeEvalTables(sanitizedTables, curriculum, levelDef, planContext);
       const missingNumbers = findMissingStudentNumbers(sanitizedTables, levelDef);
 
@@ -171,6 +199,36 @@ export function useEvalFileUpload(levelDef: LevelDef) {
     const nextDef = buildLevelDef(mode, nextNames);
     setLevelMode(mode);
     setLevelNames(nextNames);
+
+    const neisBlock = parseNeisSubjectBlockTables(
+      pending.sanitizedTables,
+      pending.curriculum,
+      nextDef,
+      pending.planContext,
+    );
+    if (neisBlock) {
+      setUploadIssue(null);
+      pendingUploadRef.current = null;
+      setUploadPreview({
+        itemId: pending.itemId,
+        fileName: pending.fileName,
+        missingNumbers: neisBlock.missingNumbers,
+        strippedPersonalInfo: pending.strippedItems,
+        multiItems: neisBlock.items.length >= 2 ? neisBlock.items : null,
+        standards: neisBlock.standards,
+        usedPlanAssist: Boolean(pending.planContext),
+        planStandardCount: neisBlock.planStandardCount,
+        levelMappingNotice: neisBlock.levelMappingNotice,
+        topicText: neisBlock.topics.join('\n'),
+        ratingCols: neisBlock.ratingCols,
+        selectedCol: 0,
+      });
+      setToast({
+        type: 'success',
+        message: `성취 수준을 ${mode}단계(${nextDef.ids.map((id) => nextDef.labels[id]).join(' · ')})로 변경하고 다시 읽었습니다.`,
+      });
+      return;
+    }
 
     const analysis = analyzeEvalTables(
       pending.sanitizedTables,

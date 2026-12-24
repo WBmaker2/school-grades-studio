@@ -23,6 +23,8 @@ const KNOWN_SCALES: readonly (readonly string[])[] = [
   ['수', '우', '미', '양', '가'],
   ['A', 'B', 'C', 'D', 'E'],
   ['상', '중', '하'],
+  ['◎', '○', '△'],
+  ['◎', '○', '△', '☆'],
   ['우수', '보통', '미흡'],
   ['우수', '보통', '노력'],
   ['우수', '보통', '노력요함'],
@@ -83,10 +85,26 @@ function isIgnoredHeader(header: string): boolean {
   return IGNORED_HEADER_KEYWORDS.some((kw) => norm === kw || norm.startsWith(`${kw}(`));
 }
 
+const REPEATED_HEADER_TOKENS = new Set([
+  '단계',
+  '평가단계',
+  '성취수준',
+  '수준',
+  '등급',
+  '결과단계',
+  '평가결과',
+  '영역',
+  '평가요소',
+  '성취기준',
+  '반/번호',
+  '번호',
+]);
+
 function isCandidateToken(raw: string): boolean {
   const trimmed = raw.trim();
   const norm = normalizeCell(trimmed);
   if (!norm || norm.length > 6) return false;
+  if (REPEATED_HEADER_TOKENS.has(norm)) return false;
   if (STANDARD_CODE_PATTERN.test(norm)) return false;
   if (NON_RATING_PATTERN.test(norm)) return false;
   if (DATE_PATTERN.test(trimmed)) return false;

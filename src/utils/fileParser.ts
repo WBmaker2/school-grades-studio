@@ -104,9 +104,17 @@ export async function extractTablesFromFile(file: File): Promise<TableMatrix[]> 
     const tables: TableMatrix[] = [];
     wb.eachSheet((ws) => {
       const matrix: TableMatrix = [];
+      let maxCol = ws.columnCount || 0;
+      if (maxCol <= 0) {
+        ws.eachRow({ includeEmpty: false }, (row) => {
+          if (row.cellCount > maxCol) maxCol = row.cellCount;
+        });
+      }
+      const cappedCol = Math.min(Math.max(maxCol, 0), 60);
       ws.eachRow({ includeEmpty: false }, (row) => {
-        const values = Array.isArray(row.values) ? row.values.slice(1) : [];
-        const cells = values.map(stringifyExcelCellValue);
+        const cells = Array.from({ length: cappedCol }, (_, i) =>
+          stringifyExcelCellValue(row.getCell(i + 1).value),
+        );
         if (cells.some(Boolean)) matrix.push(cells);
       });
       if (matrix.length > 0) tables.push(matrix);
@@ -177,7 +185,7 @@ export function detectPersonalInfo(tables: TableMatrix[]): string[] {
   if (/[가-힣]{2,10}초등학교/.test(flatText)) found.add('학교명');
 
   for (const table of tables) {
-    for (let r = 0; r < Math.min(5, table.length); r++) {
+    for (let r = 0; r < Math.min(12, table.length); r++) {
       for (const cell of table[r]) {
         const label = PII_HEADER_LABELS.get(normalizeCell(cell));
         if (label) found.add(label);
@@ -199,7 +207,7 @@ export function sanitizePersonalInfoFromTables(tables: TableMatrix[]): {
 
   const sanitizedTables = tables.map((table) => {
     const piiCols = new Set<number>();
-    for (let r = 0; r < Math.min(5, table.length); r++) {
+    for (let r = 0; r < Math.min(12, table.length); r++) {
       table[r].forEach((cell, cIdx) => {
         const label = PII_HEADER_LABELS.get(normalizeCell(cell));
         if (label) {

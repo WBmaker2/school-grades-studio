@@ -73,6 +73,13 @@ export function UploadPreviewModal({
           </div>
         )}
 
+        {preview.levelMappingNotice && (
+          <div className="bg-sky-50 dark:bg-sky-950/45 border border-sky-200 dark:border-sky-800 rounded-xl p-3 text-xs font-semibold text-sky-800 dark:text-sky-200 flex items-start gap-2">
+            <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-sky-600 dark:text-sky-400" />
+            <span>{preview.levelMappingNotice}</span>
+          </div>
+        )}
+
         {preview.usedPlanAssist && (preview.planStandardCount ?? 0) > 0 && (
           <div className="bg-teal-50 dark:bg-teal-950/45 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-start gap-2">
             <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" />
