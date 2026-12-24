@@ -3,7 +3,7 @@ import { GRADE_LEVEL_PROMPTS } from '../data/prompts';
 import { buildStyleInstruction } from '../data/stylePresets';
 import type { GradeLevel, SimpleResultItem, WritingStyleConfig } from '../types/domain';
 import type { AuditFixMode, CoachIssue, NeisWarning } from '../types/neis';
-import { buildForbiddenOpeningHint } from '../utils/aiHelpers';
+import { buildForbiddenExactHint, buildForbiddenOpeningHint } from '../utils/aiHelpers';
 import { getNeisByteLength } from '../utils/neis';
 import { checkSpelling } from '../utils/text';
 import { callGeminiStructured, type GeminiRequestConfig } from './geminiClient';
@@ -97,6 +97,7 @@ export async function runNeisAuditFix(params: {
   coachIssues?: CoachIssue[];
   issueReasons?: string[];
   areaLabel?: string;
+  avoidTexts?: string[];
   onStreamDelta?: (preview: string) => void;
 }): Promise<string> {
   const {
@@ -109,6 +110,7 @@ export async function runNeisAuditFix(params: {
     coachIssues = [],
     issueReasons = [],
     areaLabel,
+    avoidTexts = [],
     onStreamDelta,
   } = params;
   const gradePrompt = GRADE_LEVEL_PROMPTS[gradeLevel] || '';
@@ -134,8 +136,12 @@ export async function runNeisAuditFix(params: {
     systemPrompt = `당신은 초등학교 생활기록부(NEIS) 교정 전문가입니다. 원문의 원래 의미와 관찰 사실은 최대한 보존하되, 지적된 맞춤법·띄어쓰기·조사 호응·명사형 종결어미·문맥 오류만 정확하고 자연스럽게 수정하세요. 모든 문장은 '~함.', '~임.', '~보임.' 등 명사형 종결어미로 끝내고 JSON 객체 { "result": "교정문" }으로 반환하세요.\n\n${gradePrompt}`;
     userQuery = `${areaLine}원문: "${text}"\n\n[수정해야 할 검수 지적 사항]\n${reasonsText || '- 맞춤법, 문법, 명사형 종결어미를 자연스럽게 교정'}\n\n위 지적 사항을 반영해 최소한으로 자연스럽게 교정해주세요.`;
   } else {
+    const avoidBlock =
+      avoidTexts.length > 0
+        ? buildForbiddenOpeningHint(avoidTexts) + buildForbiddenExactHint(avoidTexts)
+        : '';
     systemPrompt = `당신은 초등학교 생기부 문장 전문가입니다. 학급 내 다른 학생과 표현이 겹치지 않도록 도입부 구조와 서술 어휘를 완전히 새롭게 바꾸어 재작성하세요. 핵심 의미와 수준은 유지하며 반드시 '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "재작성문" }으로 반환하세요.\n\n${gradePrompt}`;
-    userQuery = `기존 문장: "${text}"\n도입부와 어휘가 겹치지 않는 새로운 표현으로 재작성하세요.`;
+    userQuery = `기존 문장: "${text}"\n도입부와 어휘가 겹치지 않는 새로운 표현으로 재작성하세요.${avoidBlock}`;
   }
 
   const response = await callGeminiStructured(

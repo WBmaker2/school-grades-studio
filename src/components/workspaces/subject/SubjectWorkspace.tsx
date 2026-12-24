@@ -5,7 +5,7 @@ import type { useToolsActions } from '../../../hooks/useToolsActions';
 import type { GeminiRequestConfig } from '../../../services/geminiClient';
 import { useUiStore } from '../../../stores/useUiStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
-import { makeEvalItem, MAX_EVAL_ITEMS } from '../../../utils/evalLevels';
+import { evalItemHasContent, makeEvalItem, MAX_EVAL_ITEMS } from '../../../utils/evalLevels';
 import { analyzeDuplicates } from '../../../utils/neis';
 import { parseTransferNumbers } from '../../../utils/text';
 import { StylePresetBar } from '../../common/StylePresetBar';
@@ -66,6 +66,13 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
   const tempSubjectDuplicates = useMemo(
     () => analyzeDuplicates(tempSubjectResults, (item, idx) => `${item.studentNo ?? idx + 1}번`),
     [tempSubjectResults],
+  );
+  const activeEvalIndices = useMemo(
+    () =>
+      subjectData.items
+        .map((it, idx) => (evalItemHasContent(it) ? idx : -1))
+        .filter((idx) => idx >= 0),
+    [subjectData.items],
   );
 
   if (!gradeLevel) return null;
@@ -144,12 +151,31 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
           tempSubjectResults={tempSubjectResults}
           subjectDuplicates={subjectDuplicates}
           tempSubjectDuplicates={tempSubjectDuplicates}
+          activeEvalIndices={activeEvalIndices}
           copiedIds={copiedIds}
           busyAuditId={toolsAct.busyAuditId}
           isGenerating={subjectAct.isGenerating}
           isFixingBatch={toolsAct.isFixingBatch}
+          batchFixFilter={toolsAct.batchFixFilter}
+          regeneratingPosition={subjectAct.regeneratingPosition}
+          regeneratingStudentStep={subjectAct.regeneratingStudentStep}
           canResume={subjectAct.canResume}
           onResumeGenerate={subjectAct.resumeSubject}
+          onRegenerateAll={() => {
+            if (subjectResults.length > 0) {
+              askConfirm(
+                '현재 생성된 교과 평어를 모두 지우고, 1단계 입력 기준으로 전체 새로 생성할까요?',
+                () => {
+                  void subjectAct.generateSubject();
+                },
+              );
+            } else {
+              void subjectAct.generateSubject();
+            }
+          }}
+          onRegenerateStudent={(position) => {
+            void subjectAct.regenerateStudent(position);
+          }}
           onBatchFix={() =>
             toolsAct.handleBatchAuditFix(
               subjectResults,
@@ -158,6 +184,51 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
               (id, fixed) =>
                 setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
               'subj',
+              'all',
+            )
+          }
+          onBatchFixSanitize={() =>
+            toolsAct.handleBatchAuditFix(
+              subjectResults,
+              1500,
+              subjectDuplicates,
+              (id, fixed) =>
+                setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'subj',
+              'sanitize',
+            )
+          }
+          onBatchFixDedup={() =>
+            toolsAct.handleBatchAuditFix(
+              subjectResults,
+              1500,
+              subjectDuplicates,
+              (id, fixed) =>
+                setSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'subj',
+              'dedup',
+            )
+          }
+          onBatchFixTempSanitize={() =>
+            toolsAct.handleBatchAuditFix(
+              tempSubjectResults,
+              1500,
+              tempSubjectDuplicates,
+              (id, fixed) =>
+                setTempSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'ts',
+              'sanitize',
+            )
+          }
+          onBatchFixTempDedup={() =>
+            toolsAct.handleBatchAuditFix(
+              tempSubjectResults,
+              1500,
+              tempSubjectDuplicates,
+              (id, fixed) =>
+                setTempSubjectResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'ts',
+              'dedup',
             )
           }
           onAddMore={subjectAct.addMoreSubject}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDownCircle,
   Check,
@@ -6,7 +6,12 @@ import {
   Copy,
   Download,
   FileSpreadsheet,
+  Loader2,
+  RefreshCw,
+  Sparkles,
 } from 'lucide-react';
+import type { BatchAuditFilter } from '../../hooks/useToolsActions';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../types/neis';
 import { checkNeisWarnings } from '../../utils/neis';
 import { HighlightedNeisText } from './HighlightedNeisText';
@@ -29,6 +34,8 @@ interface FinalStoragePaneProps {
   emptyText: string;
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
+  isFixingBatch?: boolean;
+  batchFixFilter?: BatchAuditFilter | null;
   onClear: () => void;
   onCopy: (text: string, trackId?: string) => void;
   onAuditFix: (
@@ -38,6 +45,8 @@ interface FinalStoragePaneProps {
     apply: (fixed: string) => void,
     extra?: { byteLimit?: number; warnings?: NeisWarning[]; coachIssues?: CoachIssue[] },
   ) => void;
+  onBatchFixSanitize?: () => void;
+  onBatchFixDedup?: () => void;
   onUpdateText: (idx: number, fixed: string) => void;
   onExportExcel: () => void;
   onExportHwp: () => void;
@@ -52,14 +61,34 @@ export function FinalStoragePane({
   emptyText,
   copiedIds,
   busyAuditId,
+  isFixingBatch = false,
+  batchFixFilter = null,
   onClear,
   onCopy,
   onAuditFix,
+  onBatchFixSanitize,
+  onBatchFixDedup,
   onUpdateText,
   onExportExcel,
   onExportHwp,
 }: FinalStoragePaneProps) {
+  const customRules = useSettingsStore((s) => s.customRules);
   const [quickCopyMode, setQuickCopyMode] = useState(false);
+
+  const storageAuditStats = useMemo(() => {
+    let warnItems = 0;
+    let dupItems = 0;
+    items.forEach((it, idx) => {
+      if (!it.text.trim()) return;
+      if (checkNeisWarnings(it.text, customRules).length > 0) warnItems++;
+      if (duplicates[it.id ?? idx]) dupItems++;
+    });
+    return { warnItems, dupItems };
+  }, [items, duplicates, customRules]);
+
+  const showStorageBatchBar =
+    (storageAuditStats.warnItems > 0 && Boolean(onBatchFixSanitize)) ||
+    (storageAuditStats.dupItems > 0 && Boolean(onBatchFixDedup));
 
   return (
     <div className="space-y-3">
@@ -86,6 +115,43 @@ export function FinalStoragePane({
           </button>
         </div>
       </div>
+
+      {showStorageBatchBar && (
+        <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
+          {storageAuditStats.warnItems > 0 && onBatchFixSanitize && (
+            <button
+              type="button"
+              onClick={onBatchFixSanitize}
+              disabled={isFixingBatch}
+              className="px-2.5 py-1 rounded-lg font-bold bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+              title={`통합 보관함 내 유의 표현 ${storageAuditStats.warnItems}건 일괄 순화`}
+            >
+              {isFixingBatch && batchFixFilter === 'sanitize' ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <Sparkles size={11} />
+              )}
+              <span>유의 표현 일괄 순화 ({storageAuditStats.warnItems})</span>
+            </button>
+          )}
+          {storageAuditStats.dupItems > 0 && onBatchFixDedup && (
+            <button
+              type="button"
+              onClick={onBatchFixDedup}
+              disabled={isFixingBatch}
+              className="px-2.5 py-1 rounded-lg font-bold bg-orange-600 hover:bg-orange-700 text-white inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+              title={`통합 보관함 내 중복 문장 ${storageAuditStats.dupItems}건 일괄 해소`}
+            >
+              {isFixingBatch && batchFixFilter === 'dedup' ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <RefreshCw size={11} />
+              )}
+              <span>내용 중복 일괄 해소 ({storageAuditStats.dupItems})</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2.5 max-h-[560px] overflow-y-auto pr-1 bg-emerald-50/40 dark:bg-emerald-950/20 p-3.5 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/60">
         {items.length > 0 ? (
@@ -157,7 +223,7 @@ export function FinalStoragePane({
                         r.text,
                         'sanitize',
                         (fixed) => onUpdateText(idx, fixed),
-                        { warnings: checkNeisWarnings(r.text) },
+                        { warnings: checkNeisWarnings(r.text, customRules) },
                       )
                     }
                   />

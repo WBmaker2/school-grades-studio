@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Keyboard, Layers, X } from 'lucide-react';
+import { Check, Copy, Download, Keyboard, Layers, X, Zap } from 'lucide-react';
 import { getNeisByteLength } from '../../utils/neis';
+import {
+  NEIS_EXTENSION_ZIP_FILENAME,
+  armNeisExtensionAutofill,
+  cancelNeisExtensionAutofill,
+  getDetectedNeisExtensionVersion,
+  getNeisExtensionZipUrl,
+  subscribeNeisExtensionEvents,
+} from '../../utils/neisExtensionBridge';
 import { copyToClipboard } from '../../utils/text';
 import type { QuickCopyItem } from './QuickCopyList';
 
@@ -32,11 +40,43 @@ export function PipQuickCopyPortal({
 }: PipQuickCopyPortalProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [statusMsg, setStatusMsg] = useState('↑↓ 이동 · Enter/Space로 복사 후 다음 이동');
+  const [extVersion, setExtVersion] = useState<string | null>(() => getDetectedNeisExtensionVersion());
+  const [isArmed, setIsArmed] = useState(false);
+  const [showExtGuide, setShowExtGuide] = useState(false);
+  const [copiedAddr, setCopiedAddr] = useState<'chrome' | 'edge' | null>(null);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onMarkCopiedRef = useRef(onMarkCopied);
+  onMarkCopiedRef.current = onMarkCopied;
 
   const clampedIndex = Math.min(activeIndex, Math.max(0, items.length - 1));
   const copiedCount = items.filter((item) => copiedIds[item.copyKey]).length;
   const pct = items.length > 0 ? Math.round((copiedCount / items.length) * 100) : 0;
+
+  useEffect(() => {
+    const unsubscribe = subscribeNeisExtensionEvents({
+      onConnected: (version) => {
+        setExtVersion(version);
+        setShowExtGuide(false);
+      },
+      onProgress: (ev) => {
+        if (ev.copyKey) {
+          onMarkCopiedRef.current(ev.copyKey);
+        }
+        setStatusMsg(`⚡ NEIS 자동입력 중... ${ev.current}/${ev.total}명 완료`);
+      },
+      onDone: (ev) => {
+        setIsArmed(false);
+        if (ev.cancelled) {
+          setStatusMsg(`자동입력 중단됨 (${ev.filled}/${ev.total}명 입력)`);
+        } else if (ev.reason) {
+          setStatusMsg(ev.reason);
+        } else {
+          setStatusMsg(`✅ ${ev.filled}/${ev.total}명 NEIS 자동입력 완료! NEIS [저장]을 눌러주세요.`);
+        }
+      },
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     rowRefs.current[clampedIndex]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -70,6 +110,51 @@ export function PipQuickCopyPortal({
       .join('\n');
     const ok = await copyToClipboard(joined, pipWindow.document);
     setStatusMsg(ok ? `전체 ${items.length}건 일괄 복사 완료!` : '전체 복사에 실패했습니다.');
+  };
+
+  const handleCopyExtPageUrl = async (browser: 'chrome' | 'edge') => {
+    if (!pipWindow) return;
+    const url = browser === 'chrome' ? 'chrome://extensions' : 'edge://extensions';
+    const ok = await copyToClipboard(url, pipWindow.document);
+    if (ok) {
+      setCopiedAddr(browser);
+      setStatusMsg(`${url} 복사됨! 새 탭 주소창에 붙여넣기하세요.`);
+      window.setTimeout(() => setCopiedAddr((prev) => (prev === browser ? null : prev)), 2000);
+    }
+  };
+
+  const zipDownloadUrl = getNeisExtensionZipUrl();
+
+  const handleToggleAutofill = async () => {
+    if (items.length === 0) return;
+    if (isArmed) {
+      cancelNeisExtensionAutofill();
+      setIsArmed(false);
+      setStatusMsg('NEIS 자동입력 대기를 취소했습니다.');
+      return;
+    }
+
+    const payload = items.map((it) => ({
+      studentNo: it.studentNo,
+      copyKey: it.copyKey,
+      areaLabel: it.areaLabel,
+      text: it.text,
+    }));
+
+    const ack = await armNeisExtensionAutofill(payload, title);
+    if (ack.ok) {
+      setIsArmed(true);
+      setShowExtGuide(false);
+      if (ack.neisTabsCount > 0) {
+        setStatusMsg(`⚡ ${ack.count}명 대기 중! NEIS 1번 입력칸을 한 번 클릭하세요.`);
+      } else {
+        setStatusMsg(`⚡ ${ack.count}명 준비 완료! NEIS(또는 모의 테스트) 탭에서 1번 칸을 클릭하세요.`);
+      }
+    } else {
+      setIsArmed(false);
+      setShowExtGuide(true);
+      setStatusMsg('확장프로그램 미연결: 아래 안내대로 확장프로그램을 로드해 주세요.');
+    }
   };
 
   useEffect(() => {
@@ -118,6 +203,25 @@ export function PipQuickCopyPortal({
           <div className="flex items-center gap-1">
             <button
               type="button"
+              onClick={() => void handleToggleAutofill()}
+              title={
+                extVersion
+                  ? `NEIS 자동입력 확장 v${extVersion} 연결됨 — 누른 뒤 NEIS 1번 칸 클릭`
+                  : '크롬/엣지 확장프로그램으로 NEIS 1번 칸 클릭 한 번에 전체 순차 입력'
+              }
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                isArmed
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : extVersion
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-emerald-600 hover:text-white'
+              }`}
+            >
+              <Zap size={11} />
+              <span>{isArmed ? '대기취소' : '자동입력'}</span>
+            </button>
+            <button
+              type="button"
               onClick={handleCopyAll}
               className="px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 inline-flex items-center gap-1 cursor-pointer"
             >
@@ -149,6 +253,55 @@ export function PipQuickCopyPortal({
         <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 truncate">
           {statusMsg}
         </p>
+        {showExtGuide && (
+          <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 p-2.5 text-[10.5px] text-amber-950 dark:text-amber-100 space-y-2">
+            <div className="flex items-center justify-between font-extrabold">
+              <span>⚡ NEIS 자동입력 확장 설치 (1분)</span>
+              <button
+                type="button"
+                onClick={() => setShowExtGuide(false)}
+                className="text-amber-700 dark:text-amber-300 underline cursor-pointer"
+              >
+                닫기
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <a
+                href={zipDownloadUrl}
+                download={NEIS_EXTENSION_ZIP_FILENAME}
+                className="w-full py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1"
+              >
+                <Download size={12} />
+                <span>확장프로그램 ZIP 다운로드</span>
+              </a>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyExtPageUrl('chrome')}
+                  className="py-1 px-1.5 rounded-md bg-white/90 dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  {copiedAddr === 'chrome' ? '✓ 복사됨!' : 'Chrome 주소 복사'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyExtPageUrl('edge')}
+                  className="py-1 px-1.5 rounded-md bg-white/90 dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  {copiedAddr === 'edge' ? '✓ 복사됨!' : 'Edge 주소 복사'}
+                </button>
+              </div>
+            </div>
+            <ol className="list-decimal list-inside space-y-0.5 leading-snug text-[10px]">
+              <li>위 버튼으로 ZIP 다운로드 후 <b>압축 풀기</b></li>
+              <li>크롬/엣지 주소창에 복사한 주소 붙여넣기</li>
+              <li><b>개발자 모드</b> 켜기 → <b>압축해제된 확장 프로그램 로드</b></li>
+              <li>
+                <code>manifest.json</code>이 보이는 <b>neis-autofill</b> 폴더 선택
+              </li>
+              <li>스튜디오·NEIS 탭 <b>새로고침(F5)</b> 후 다시 클릭</li>
+            </ol>
+          </div>
+        )}
       </div>
 
       {currentItem && (

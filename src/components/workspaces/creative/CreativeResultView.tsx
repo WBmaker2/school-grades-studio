@@ -13,6 +13,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import type { BatchAuditFilter } from '../../../hooks/useToolsActions';
 import type { CreativeResultItem } from '../../../types/domain';
 import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../../types/neis';
 import { checkNeisWarnings, getNeisByteLength } from '../../../utils/neis';
@@ -32,9 +33,14 @@ interface CreativeResultViewProps {
   busyAuditId: string | null;
   isGenerating: boolean;
   isFixingBatch: boolean;
+  batchFixFilter?: BatchAuditFilter | null;
   remainingToResume: number;
   onResumeGenerate: () => void;
   onBatchFix: () => void;
+  onBatchFixSanitize?: () => void;
+  onBatchFixDedup?: () => void;
+  onBatchFixTempSanitize?: () => void;
+  onBatchFixTempDedup?: () => void;
   onAddMore: (count: number) => void;
   onMergeToTemp: () => void;
   onClearTemp: () => void;
@@ -68,9 +74,14 @@ export function CreativeResultView({
   busyAuditId,
   isGenerating,
   isFixingBatch,
+  batchFixFilter = null,
   remainingToResume,
   onResumeGenerate,
   onBatchFix,
+  onBatchFixSanitize,
+  onBatchFixDedup,
+  onBatchFixTempSanitize,
+  onBatchFixTempDedup,
   onAddMore,
   onMergeToTemp,
   onClearTemp,
@@ -127,8 +138,11 @@ export function CreativeResultView({
         duplicates={creativeDuplicates}
         onlyIssues={onlyIssues}
         isFixingBatch={isFixingBatch}
+        batchFixFilter={batchFixFilter}
         onToggleOnlyIssues={setOnlyIssues}
         onBatchFix={onBatchFix}
+        onBatchFixSanitize={onBatchFixSanitize}
+        onBatchFixDedup={onBatchFixDedup}
       />
 
       <div className="flex flex-wrap justify-between items-center gap-2">
@@ -343,9 +357,13 @@ export function CreativeResultView({
           emptyText={"왼쪽에서 '통합 보관함으로 합치기'를 누르면\n학생별 활동 기록이 차례대로 모입니다."}
           copiedIds={copiedIds}
           busyAuditId={busyAuditId}
+          isFixingBatch={isFixingBatch}
+          batchFixFilter={batchFixFilter}
           onClear={onClearTemp}
           onCopy={onCopy}
           onAuditFix={onAuditFix}
+          onBatchFixSanitize={onBatchFixTempSanitize}
+          onBatchFixDedup={onBatchFixTempDedup}
           onUpdateText={onUpdateTempText}
           onExportExcel={onExportTempExcel}
           onExportHwp={onExportTempHwp}

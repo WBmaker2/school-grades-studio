@@ -11,6 +11,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import type { BatchAuditFilter } from '../../../hooks/useToolsActions';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { SubjectResultItem } from '../../../types/domain';
 import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../../../types/neis';
@@ -27,13 +28,23 @@ interface SubjectResultViewProps {
   tempSubjectResults: SubjectResultItem[];
   subjectDuplicates: Record<string | number, DuplicateInfo>;
   tempSubjectDuplicates: Record<string | number, DuplicateInfo>;
+  activeEvalIndices: number[];
   copiedIds: Record<string, boolean>;
   busyAuditId: string | null;
   isGenerating: boolean;
   isFixingBatch: boolean;
+  batchFixFilter: BatchAuditFilter | null;
+  regeneratingPosition: number | null;
+  regeneratingStudentStep: { current: number; total: number } | null;
   canResume: boolean;
   onResumeGenerate: () => void;
+  onRegenerateAll: () => void;
+  onRegenerateStudent: (position: number) => void;
   onBatchFix: () => void;
+  onBatchFixSanitize: () => void;
+  onBatchFixDedup: () => void;
+  onBatchFixTempSanitize: () => void;
+  onBatchFixTempDedup: () => void;
   onAddMore: (count: number) => void;
   onResetCopied: () => void;
   onMergeToTemp: () => void;
@@ -61,13 +72,23 @@ export function SubjectResultView({
   tempSubjectResults,
   subjectDuplicates,
   tempSubjectDuplicates,
+  activeEvalIndices,
   copiedIds,
   busyAuditId,
   isGenerating,
   isFixingBatch,
+  batchFixFilter,
+  regeneratingPosition,
+  regeneratingStudentStep,
   canResume,
   onResumeGenerate,
+  onRegenerateAll,
+  onRegenerateStudent,
   onBatchFix,
+  onBatchFixSanitize,
+  onBatchFixDedup,
+  onBatchFixTempSanitize,
+  onBatchFixTempDedup,
   onAddMore,
   onResetCopied,
   onMergeToTemp,
@@ -119,11 +140,25 @@ export function SubjectResultView({
 
   const hasMultipleItems = useMemo(
     () =>
+      activeEvalIndices.length > 1 ||
       subjectResults.some(
         (x) => x.itemIndex !== undefined && x.itemIndex !== subjectResults[0]?.itemIndex,
       ),
-    [subjectResults],
+    [subjectResults, activeEvalIndices.length],
   );
+
+  const presentIndicesByPos = useMemo(() => {
+    const map = new Map<number, Set<number>>();
+    for (const r of subjectResults) {
+      if (r.isBlank || r.position === undefined || r.position === null) continue;
+      if (r.itemIndex === undefined) continue;
+      if (!map.has(r.position)) map.set(r.position, new Set());
+      map.get(r.position)!.add(r.itemIndex);
+    }
+    return map;
+  }, [subjectResults]);
+
+  const isAnyBusy = isGenerating || isFixingBatch || regeneratingPosition !== null;
 
   return (
     <div className="space-y-4">
@@ -150,8 +185,11 @@ export function SubjectResultView({
         duplicates={subjectDuplicates}
         onlyIssues={onlyIssues}
         isFixingBatch={isFixingBatch}
+        batchFixFilter={batchFixFilter}
         onToggleOnlyIssues={setOnlyIssues}
         onBatchFix={onBatchFix}
+        onBatchFixSanitize={onBatchFixSanitize}
+        onBatchFixDedup={onBatchFixDedup}
       />
 
       <div className="flex flex-wrap justify-between items-center gap-2">
@@ -168,20 +206,32 @@ export function SubjectResultView({
           <button
             type="button"
             onClick={() => onAddMore(additionalCount)}
-            disabled={isGenerating}
-            className="p-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 rounded-lg cursor-pointer"
+            disabled={isAnyBusy}
+            className="p-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 rounded-lg cursor-pointer disabled:opacity-50"
             title="추가 생성"
           >
             {isGenerating ? <Loader2 size={16} className="animate-spin" /> : <PlusCircle size={18} />}
           </button>
         </div>
-        <button
-          type="button"
-          onClick={onResetCopied}
-          className="nav-utility-btn text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer"
-        >
-          복사 체크 비우기
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onRegenerateAll}
+            disabled={isAnyBusy}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 dark:border-indigo-800 bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="1단계 기준 입력 내용으로 전체 교과 평어를 처음부터 새로 생성"
+          >
+            {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+            <span>평어 전체 새로 생성</span>
+          </button>
+          <button
+            type="button"
+            onClick={onResetCopied}
+            className="nav-utility-btn text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer"
+          >
+            복사 체크 비우기
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
@@ -202,14 +252,55 @@ export function SubjectResultView({
 
           <div className="surface-subtle space-y-3 max-h-[560px] overflow-y-auto pr-1 p-3.5 rounded-2xl border">
             {groups.length > 0 ? (
-              groups.map((group) => (
-                <div key={group.key} className="surface-card rounded-2xl border shadow-xs p-3.5 space-y-2.5">
-                  {group.position !== null && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">
-                      {group.position + 1}번
-                    </span>
-                  )}
-                  {group.items.map((r) => {
+              groups.map((group) => {
+                const pos = group.position;
+                const presentSet = pos !== null ? presentIndicesByPos.get(pos) : undefined;
+                const missingEvalCount =
+                  pos !== null && activeEvalIndices.length > 0
+                    ? activeEvalIndices.filter((idx) => !presentSet?.has(idx)).length
+                    : 0;
+                const isStudentRegenerating = pos !== null && regeneratingPosition === pos;
+
+                return (
+                  <div key={group.key} className="surface-card rounded-2xl border shadow-xs p-3.5 space-y-2.5">
+                    {pos !== null && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">
+                            {pos + 1}번
+                          </span>
+                          {missingEvalCount > 0 && (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 text-[10.5px] font-bold"
+                              title={`설정된 평가요소 ${activeEvalIndices.length}개 중 ${missingEvalCount}개가 비어 있습니다. '평어 새로 생성'을 누르면 누락 없이 모두 생성됩니다.`}
+                            >
+                              평가요소 {missingEvalCount}개 누락
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onRegenerateStudent(pos)}
+                          disabled={isAnyBusy}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 disabled:opacity-50 cursor-pointer"
+                          title={`${pos + 1}번 학생의 모든 평가요소 평어를 빠짐없이 새로 생성`}
+                        >
+                          {isStudentRegenerating ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <RefreshCw size={12} />
+                          )}
+                          <span>
+                            {isStudentRegenerating
+                              ? regeneratingStudentStep && regeneratingStudentStep.total > 1
+                                ? `생성 중 (${regeneratingStudentStep.current}/${regeneratingStudentStep.total})...`
+                                : '생성 중...'
+                              : '평어 새로 생성'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                    {group.items.map((r) => {
                     const copyKey = `subj_${r.id}`;
                     const isCopied = Boolean(copiedIds[copyKey]);
                     return (
@@ -352,8 +443,9 @@ export function SubjectResultView({
                       </div>
                     );
                   })}
-                </div>
-              ))
+                  </div>
+                );
+              })
             ) : (
               <p className="text-center text-slate-400 py-14 text-sm">
                 {onlyIssues
@@ -373,9 +465,13 @@ export function SubjectResultView({
           emptyText={"왼쪽에서 '통합 보관함으로 합치기'를 누르면\n학생별 평어가 번호순으로 이어집니다."}
           copiedIds={copiedIds}
           busyAuditId={busyAuditId}
+          isFixingBatch={isFixingBatch}
+          batchFixFilter={batchFixFilter}
           onClear={onClearTemp}
           onCopy={onCopy}
           onAuditFix={onAuditFix}
+          onBatchFixSanitize={onBatchFixTempSanitize}
+          onBatchFixDedup={onBatchFixTempDedup}
           onUpdateText={onUpdateTempText}
           onExportExcel={onExportExcel}
           onExportHwp={onExportHwp}

@@ -3,7 +3,9 @@ import { isAbortError, type GeminiRequestConfig } from '../services/geminiClient
 import {
   generateAdditionalSubject,
   generateSubjectBatch,
+  regenerateStudentSubject,
   regenerateSubjectItem,
+  replaceStudentResults,
   type SubjectResumeCursor,
 } from '../services/subjectGenerator';
 import { useUiStore } from '../stores/useUiStore';
@@ -38,6 +40,11 @@ export function useSubjectActions(params: {
   const requestPiiDecision = useUiStore((s) => s.requestPiiDecision);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [regeneratingPosition, setRegeneratingPosition] = useState<number | null>(null);
+  const [regeneratingStudentStep, setRegeneratingStudentStep] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [randomItemCount, setRandomItemCount] = useState(0);
   const [resumeCursor, setResumeCursor] = useState<SubjectResumeCursor | null>(null);
 
@@ -190,6 +197,90 @@ export function useSubjectActions(params: {
     }
   };
 
+  const regenerateStudent = async (position: number) => {
+    if (!gradeLevel) return;
+    const activeItems = subjectData.items.filter(evalItemHasContent);
+    if (activeItems.length === 0) {
+      setToast({
+        type: 'error',
+        message: '1단계 기준 입력에 평가 내용 또는 성취기준이 없어 새로 생성할 수 없습니다.',
+      });
+      return;
+    }
+    if (levelDuplicated) {
+      setToast({ type: 'error', message: '수준 이름이 서로 겹칩니다. 중복 없이 수정해주세요.' });
+      return;
+    }
+
+    const piiSample = [
+      writingStyle.exampleText,
+      ...activeItems.flatMap((it) => [it.topic, it.manualStandard, it.performancePlanContext || '']),
+    ].join('\n');
+    const decision = await requestPiiDecision(piiSample);
+    if (decision === 'cancel') return;
+
+    const itemsToSend =
+      decision === 'mask'
+        ? subjectData.items.map((it) => ({
+            ...it,
+            topic: maskPromptPii(it.topic),
+            manualStandard: maskPromptPii(it.manualStandard),
+            performancePlanContext: it.performancePlanContext
+              ? maskPromptPii(it.performancePlanContext)
+              : it.performancePlanContext,
+          }))
+        : subjectData.items;
+    const styleToSend =
+      decision === 'mask'
+        ? { ...writingStyle, exampleText: maskPromptPii(writingStyle.exampleText) }
+        : writingStyle;
+
+    const prevForStudent = subjectResults.filter((r) => r.position === position && !r.isBlank);
+    setRegeneratingPosition(position);
+    setRegeneratingStudentStep({ current: 0, total: activeItems.length });
+    setToast(null);
+
+    try {
+      const nextItems = await regenerateStudentSubject({
+        config,
+        gradeLevel,
+        writingStyle: styleToSend,
+        items: itemsToSend,
+        levelDef,
+        transferList,
+        position,
+        existingResults: subjectResults,
+        onProgress: (current, total) => setRegeneratingStudentStep({ current, total }),
+      });
+
+      for (const prev of prevForStudent) {
+        if (nextItems.some((n) => n.id === prev.id) && prev.text.trim()) {
+          pushSentenceHistory(`subj_${prev.id}`, prev.text, '번호별 새로 생성');
+        }
+      }
+
+      setSubjectResults((prev) => replaceStudentResults(prev, position, nextItems));
+      const filledMissing = nextItems.length > prevForStudent.length;
+      setToast({
+        type: 'success',
+        message: filledMissing
+          ? `${position + 1}번 학생의 누락된 평가요소를 포함해 총 ${nextItems.length}개 평어를 새로 생성했습니다.`
+          : `${position + 1}번 학생의 교과 평어 ${nextItems.length}개를 새로 생성했습니다.`,
+      });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : `${position + 1}번 학생의 평어 새로 생성에 실패했습니다.`,
+      });
+    } finally {
+      setRegeneratingPosition(null);
+      setRegeneratingStudentStep(null);
+    }
+  };
+
   const mergeSubjectToTemp = () => {
     const groups: Record<number, typeof subjectResults> = {};
     const noPos: typeof subjectResults = [];
@@ -242,12 +333,15 @@ export function useSubjectActions(params: {
     randomPick,
     setRandomItemCount,
     isGenerating,
+    regeneratingPosition,
+    regeneratingStudentStep,
     canResume: Boolean(resumeCursor),
     ...evalUpload,
     generateSubject: () => runSubjectGeneration(false),
     resumeSubject: () => runSubjectGeneration(true),
     addMoreSubject,
     regenerateSubject,
+    regenerateStudent,
     mergeSubjectToTemp,
   };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, FileText, HelpCircle, Loader2, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
+import { parseSpecificPositionIndices } from '../../../services/subjectGenerator';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
 import { sumLevelCounts } from '../../../utils/evalLevels';
@@ -346,49 +347,75 @@ export function EvalItemCard({
                 : 'md:grid-cols-3'
           } gap-2.5`}
         >
-          {levelDef.ids.map((lvl) => (
-            <div key={lvl} className="surface-subtle p-3 rounded-xl border space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                  {levelDef.labels[lvl]}
-                </span>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={item.counts[lvl] ?? 0}
-                    onChange={(e) =>
-                      onChange({
-                        counts: {
-                          ...item.counts,
-                          [lvl]: Math.max(0, parseInt(e.target.value, 10) || 0),
-                        },
-                      })
-                    }
-                    className="surface-input w-14 text-center py-1 px-1.5 border rounded-lg text-xs font-bold"
-                    aria-label={`${levelDef.labels[lvl]} 인원수`}
-                  />
-                  <span className="text-[11px] text-slate-500">명</span>
+          {levelDef.ids.map((lvl) => {
+            const countVal = Math.max(0, Number(item.counts[lvl]) || 0);
+            const specifiedCount = parseSpecificPositionIndices(item.specificPositions[lvl]).length;
+            const hasMorePositionsThanCount = specifiedCount > countVal;
+            return (
+              <div key={lvl} className="surface-subtle p-3 rounded-xl border space-y-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                    {levelDef.labels[lvl]}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={item.counts[lvl] ?? 0}
+                      onChange={(e) =>
+                        onChange({
+                          counts: {
+                            ...item.counts,
+                            [lvl]: Math.max(0, parseInt(e.target.value, 10) || 0),
+                          },
+                        })
+                      }
+                      className="surface-input w-14 text-center py-1 px-1.5 border rounded-lg text-xs font-bold"
+                      aria-label={`${levelDef.labels[lvl]} 인원수`}
+                    />
+                    <span className="text-[11px] text-slate-500">명</span>
+                  </div>
                 </div>
+                <input
+                  type="text"
+                  value={item.specificPositions[lvl] || ''}
+                  onChange={(e) =>
+                    onChange({
+                      specificPositions: {
+                        ...item.specificPositions,
+                        [lvl]: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder="지정 번호 (예: 1, 4, 9)"
+                  className="surface-input w-full px-2.5 py-1.5 border rounded-lg text-[11px]"
+                  aria-label={`${levelDef.labels[lvl]} 지정 학생 번호`}
+                />
+                {hasMorePositionsThanCount && (
+                  <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-2 py-1">
+                    <span>
+                      지정 {specifiedCount}명 &gt; 인원 {countVal}명
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          counts: {
+                            ...item.counts,
+                            [lvl]: specifiedCount,
+                          },
+                        })
+                      }
+                      className="underline font-bold hover:text-amber-900 dark:hover:text-amber-100 cursor-pointer flex-shrink-0"
+                    >
+                      인원 맞추기
+                    </button>
+                  </div>
+                )}
               </div>
-              <input
-                type="text"
-                value={item.specificPositions[lvl] || ''}
-                onChange={(e) =>
-                  onChange({
-                    specificPositions: {
-                      ...item.specificPositions,
-                      [lvl]: e.target.value,
-                    },
-                  })
-                }
-                placeholder="지정 번호 (예: 1, 4, 9)"
-                className="surface-input w-full px-2.5 py-1.5 border rounded-lg text-[11px]"
-                aria-label={`${levelDef.labels[lvl]} 지정 학생 번호`}
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

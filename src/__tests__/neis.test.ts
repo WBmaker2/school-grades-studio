@@ -4,6 +4,7 @@ import {
   checkNeisWarnings,
   computeTextSimilarity,
   getNeisByteLength,
+  selectDedupTargets,
 } from '../utils/neis';
 import { buildHighlightSegments } from '../components/common/HighlightedNeisText';
 
@@ -61,5 +62,17 @@ describe('NEIS byte length & validation utilities', () => {
     expect(highlighted.length).toBeGreaterThanOrEqual(2);
     expect(highlighted.some((s) => s.severity === 'error')).toBe(true);
     expect(segments.map((s) => s.text).join('')).toBe(text);
+  });
+
+  it('selectDedupTargets picks only redundant trailing duplicates while keeping anchors', () => {
+    const items = [
+      { id: 'a', text: '수업 시간에 적극적으로 발표하며 친구의 의견을 존중하고 협력하여 과제를 해결함.' },
+      { id: 'b', text: '수업 시간에 적극적으로 발표하며 친구의 의견을 존중하고 성실하게 과제를 완성함.' },
+      { id: 'c', text: '분수의 덧셈과 뺄셈 원리를 그림으로 설명하고 다양한 문장제에 정확하게 적용함.' },
+      { id: 'd', text: '수업 시간에 적극적으로 발표하며 친구의 의견을 존중하고 즐겁게 모둠을 이끎.' },
+    ];
+    const targets = selectDedupTargets(items);
+    expect(targets.map((t) => t.item.id)).toEqual(['b', 'd']);
+    expect(targets[0].peerText).toBe(items[0].text);
   });
 });

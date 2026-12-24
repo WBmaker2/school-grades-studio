@@ -40,6 +40,7 @@ export default defineConfig({
         ],
         cleanupOutdatedCaches: true,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\.zip$/i],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/(exceljs|pdf|jszip)[^/]*\.(?:js|mjs)$/i,

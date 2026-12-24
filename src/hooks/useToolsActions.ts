@@ -11,9 +11,11 @@ import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 import type { AuditFixMode, CoachIssue, DuplicateInfo, NeisWarning } from '../types/neis';
 import { runWithConcurrency } from '../utils/aiHelpers';
 import { downloadAsExcel, downloadTextAsHWP, type ExportableRow } from '../utils/exportFiles';
-import { checkNeisWarnings, getNeisByteLength } from '../utils/neis';
+import { checkNeisWarnings, getNeisByteLength, selectDedupTargets } from '../utils/neis';
 import { maskPromptPii } from '../utils/piiGuard';
 import { copyToClipboard } from '../utils/text';
+
+export type BatchAuditFilter = 'all' | 'sanitize' | 'dedup';
 
 export function useToolsActions(params: { config: GeminiRequestConfig }) {
   const { config } = params;
@@ -36,9 +38,10 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
   const requestPiiDecision = useUiStore((s) => s.requestPiiDecision);
 
   const [busyAuditId, setBusyAuditId] = useState<string | null>(null);
-  const [isFixingBatch, setIsFixingBatch] = useState(false);
+  const [batchFixFilter, setBatchFixFilter] = useState<BatchAuditFilter | null>(null);
   const [isGeneratingSimilar, setIsGeneratingSimilar] = useState(false);
   const [isGeneratingCumulative, setIsGeneratingCumulative] = useState(false);
+  const isFixingBatch = batchFixFilter !== null;
 
   const handleCopy = useCallback(
     async (text: string, trackId?: string) => {
@@ -132,6 +135,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
 
   /**
    * 경고가 있는 문장만 추려 제한 동시성(concurrency=2, RPM 15 보호)으로 병렬 일괄 보정
+   * filter: 'all' (전체 문제 문장) | 'sanitize' (유의 표현만 일괄 순화) | 'dedup' (내용 중복만 일괄 해소)
    */
   const handleBatchAuditFix = useCallback(
     async <T extends { id: string | number; text: string; isBlank?: boolean }>(
@@ -140,26 +144,66 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
       duplicates: Record<string | number, DuplicateInfo>,
       onApplyOne: (id: string | number, fixed: string) => void,
       historyPrefix = 'audit',
+      filter: BatchAuditFilter = 'all',
     ) => {
       if (!gradeLevel) return;
-      const targets = items.filter((it) => {
-        if (it.isBlank || !it.text.trim()) return false;
-        return (
-          getNeisByteLength(it.text) > byteLimit ||
-          checkNeisWarnings(it.text, customRules).length > 0 ||
-          Boolean(duplicates[it.id])
-        );
-      });
+
+      const dedupTargetList = filter === 'dedup' ? selectDedupTargets(items) : [];
+      const targets: T[] =
+        filter === 'sanitize'
+          ? items.filter(
+              (it) =>
+                !it.isBlank &&
+                Boolean(it.text.trim()) &&
+                checkNeisWarnings(it.text, customRules).length > 0,
+            )
+          : filter === 'dedup'
+            ? dedupTargetList.length > 0
+              ? dedupTargetList.map((entry) => entry.item)
+              : items.filter((it) => !it.isBlank && Boolean(it.text.trim()) && Boolean(duplicates[it.id]))
+            : items.filter((it) => {
+                if (it.isBlank || !it.text.trim()) return false;
+                return (
+                  getNeisByteLength(it.text) > byteLimit ||
+                  checkNeisWarnings(it.text, customRules).length > 0 ||
+                  Boolean(duplicates[it.id])
+                );
+              });
+
       if (targets.length === 0) {
-        setToast({ type: 'info', message: '보정이 필요한 문장이 없습니다.' });
+        const emptyMsg =
+          filter === 'sanitize'
+            ? '유의 표현 보완이 필요한 문장이 없습니다.'
+            : filter === 'dedup'
+              ? '내용 중복 해소가 필요한 문장이 없습니다.'
+              : '보정이 필요한 문장이 없습니다.';
+        setToast({ type: 'info', message: emptyMsg });
         return;
       }
 
+      const progressTitle =
+        filter === 'sanitize'
+          ? '유의 표현 일괄 순화 중...'
+          : filter === 'dedup'
+            ? '내용 중복 일괄 해소 중...'
+            : '검수 문장 병렬 일괄 보정 중...';
+      const historyReason =
+        filter === 'sanitize'
+          ? '유의 표현 일괄 순화'
+          : filter === 'dedup'
+            ? '내용 중복 일괄 해소'
+            : '일괄 보정';
+
+      const targetIdSet = new Set(targets.map((t) => t.id));
+      const avoidPool: string[] = items
+        .filter((it) => !it.isBlank && Boolean(it.text.trim()) && !targetIdSet.has(it.id))
+        .map((it) => it.text.trim());
+
       const signal = startAbortable();
-      setIsFixingBatch(true);
+      setBatchFixFilter(filter);
       setProgress({
         active: true,
-        label: `검수 문장 병렬 일괄 보정 중... (0/${targets.length})`,
+        label: `${progressTitle} (0/${targets.length})`,
         current: 0,
         total: targets.length,
       });
@@ -172,7 +216,17 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           async (item) => {
             const isOver = getNeisByteLength(item.text) > byteLimit;
             const warns = checkNeisWarnings(item.text, customRules);
-            const mode: AuditFixMode = isOver ? 'shorten' : warns.length > 0 ? 'sanitize' : 'dedup';
+            const mode: AuditFixMode =
+              filter === 'sanitize'
+                ? 'sanitize'
+                : filter === 'dedup'
+                  ? 'dedup'
+                  : isOver
+                    ? 'shorten'
+                    : warns.length > 0
+                      ? 'sanitize'
+                      : 'dedup';
+            const avoidTexts = mode === 'dedup' ? [...avoidPool, item.text.trim()] : undefined;
             const fixed = await runNeisAuditFix({
               config: { ...config, signal, timeoutMs: 25000 },
               gradeLevel,
@@ -180,16 +234,20 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
               mode,
               byteLimit,
               warnings: warns,
+              avoidTexts,
               onStreamDelta: (preview) =>
                 setProgress({
                   active: true,
-                  label: `검수 문장 병렬 일괄 보정 중... (${fixedCount + failedCount}/${targets.length})`,
+                  label: `${progressTitle} (${fixedCount + failedCount}/${targets.length})`,
                   current: fixedCount + failedCount,
                   total: targets.length,
                   streamPreview: preview,
                 }),
             });
-            pushSentenceHistory(`${historyPrefix}_${item.id}`, item.text, '일괄 보정');
+            if (mode === 'dedup') {
+              avoidPool.push(fixed);
+            }
+            pushSentenceHistory(`${historyPrefix}_${item.id}`, item.text, historyReason);
             onApplyOne(item.id, fixed);
             return fixed;
           },
@@ -202,7 +260,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
               else fixedCount++;
               setProgress({
                 active: true,
-                label: `검수 문장 병렬 일괄 보정 중... (${fixedCount + failedCount}/${targets.length})`,
+                label: `${progressTitle} (${fixedCount + failedCount}/${targets.length})`,
                 current: fixedCount + failedCount,
                 total: targets.length,
               });
@@ -210,16 +268,23 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
           },
         );
 
+        const doneUnit =
+          filter === 'sanitize'
+            ? `유의 표현 ${fixedCount}건을 일괄 순화했습니다.`
+            : filter === 'dedup'
+              ? `중복 문장 ${fixedCount}건을 재작성해 내용 중복을 해소했습니다.`
+              : `문제 문장 ${fixedCount}건을 일괄 보정했습니다.`;
+
         if (failedCount > 0) {
           setToast({
             type: fixedCount > 0 ? 'info' : 'error',
             message:
               fixedCount > 0
-                ? `문제 문장 ${fixedCount}건 보정 완료 (${failedCount}건은 시간 초과 등으로 건너뜀)`
+                ? `${doneUnit} (${failedCount}건은 시간 초과 등으로 건너뜀)`
                 : `일괄 보정에 실패했습니다. (${failedCount}건 시간 초과 또는 오류)`,
           });
         } else {
-          setToast({ type: 'success', message: `문제 문장 ${fixedCount}건을 일괄 보정했습니다.` });
+          setToast({ type: 'success', message: doneUnit });
         }
       } catch (err) {
         setToast({
@@ -232,7 +297,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
         });
       } finally {
         clearAbort();
-        setIsFixingBatch(false);
+        setBatchFixFilter(null);
         setProgress({ active: false, label: '', current: 0, total: 0 });
       }
     },
@@ -319,6 +384,7 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
   return {
     busyAuditId,
     isFixingBatch,
+    batchFixFilter,
     isGeneratingSimilar,
     isGeneratingCumulative,
     handleCopy,

@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Keyboard, Layers, PictureInPicture2 } from 'lucide-react';
+import { Check, Copy, Keyboard, Layers, PictureInPicture2, Zap } from 'lucide-react';
 import { useDocumentPip } from '../../hooks/useDocumentPip';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { getNeisByteLength } from '../../utils/neis';
+import {
+  getDetectedNeisExtensionVersion,
+  subscribeNeisExtensionEvents,
+} from '../../utils/neisExtensionBridge';
+import { NeisExtensionGuideModal } from '../modals/NeisExtensionGuideModal';
 import { PipQuickCopyPortal } from './PipQuickCopyPortal';
 
 export interface QuickCopyItem {
@@ -32,10 +37,18 @@ export function QuickCopyList({
 }: QuickCopyListProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [keyboardActive, setKeyboardActive] = useState(false);
+  const [extVersion, setExtVersion] = useState<string | null>(() => getDetectedNeisExtensionVersion());
+  const [extGuideOpen, setExtGuideOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const setCopiedIds = useWorkspaceStore((s) => s.setCopiedIds);
   const pip = useDocumentPip();
+
+  useEffect(() => {
+    return subscribeNeisExtensionEvents({
+      onConnected: (ver) => setExtVersion(ver),
+    });
+  }, []);
 
   const clampedIndex = Math.min(activeIndex, Math.max(0, items.length - 1));
   const copiedCount = items.filter((item) => copiedIds[item.copyKey]).length;
@@ -112,7 +125,24 @@ export function QuickCopyList({
             <span>↑↓ 이동 · Enter 복사 후 다음</span>
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setExtGuideOpen(true)}
+            title={
+              extVersion
+                ? `NEIS 자동입력 확장프로그램(v${extVersion}) 연결됨 — 사용 안내 보기`
+                : '크롬/엣지 확장프로그램을 설치해 NEIS 1번 칸 클릭 한 번으로 전체 자동입력'
+            }
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer border transition-colors ${
+              extVersion
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
+            }`}
+          >
+            <Zap size={12} />
+            <span>{extVersion ? '자동입력 연결됨' : '자동입력 설치'}</span>
+          </button>
           <button
             type="button"
             onClick={() => (pip.isOpen ? pip.closePip() : void pip.openPip())}
@@ -152,6 +182,8 @@ export function QuickCopyList({
         onMarkCopied={(copyKey) => setCopiedIds((prev) => ({ ...prev, [copyKey]: true }))}
         onClose={pip.closePip}
       />
+
+      <NeisExtensionGuideModal open={extGuideOpen} onClose={() => setExtGuideOpen(false)} />
 
       {items.map((item, idx) => {
         const isCopied = Boolean(copiedIds[item.copyKey]);

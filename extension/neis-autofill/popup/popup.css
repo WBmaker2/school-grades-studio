@@ -1,0 +1,243 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  width: 340px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #4f46e5, #10b981);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.pill.idle {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.pill.armed {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.pill.running {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.pill.diagnose {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.label {
+  color: #64748b;
+}
+
+.desc {
+  margin: 6px 0 8px;
+  color: #475569;
+  font-size: 11px;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+select,
+textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-family: inherit;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+select {
+  width: 195px;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  margin-bottom: 6px;
+}
+
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+.btn {
+  border: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: 1;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn.full {
+  width: 100%;
+}
+
+.btn.primary {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+.btn.secondary {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.btn.sky {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.btn.sky:hover {
+  background: #0369a1;
+}
+
+.btn.mini {
+  flex: 0;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #334155;
+  font-size: 11.5px;
+}
+
+.diag-box {
+  margin-top: 8px;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.diag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #0369a1;
+  margin-bottom: 4px;
+}
+
+.diag-box pre {
+  margin: 0;
+  max-height: 110px;
+  overflow: auto;
+  font-size: 10px;
+  color: #0c4a6e;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.toast {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 11px;
+  text-align: center;
+}
+
+.hidden {
+  display: none;
+}

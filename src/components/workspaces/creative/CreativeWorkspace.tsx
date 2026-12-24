@@ -99,6 +99,7 @@ export function CreativeWorkspace({ config, toolsAct }: CreativeWorkspaceProps) 
           busyAuditId={toolsAct.busyAuditId}
           isGenerating={creativeAct.isGenerating}
           isFixingBatch={toolsAct.isFixingBatch}
+          batchFixFilter={toolsAct.batchFixFilter}
           remainingToResume={creativeAct.remainingToResume}
           onResumeGenerate={creativeAct.resumeCreative}
           onBatchFix={() =>
@@ -109,6 +110,55 @@ export function CreativeWorkspace({ config, toolsAct }: CreativeWorkspaceProps) 
               (id, fixed) =>
                 setCreativeResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
               'cre',
+              'all',
+            )
+          }
+          onBatchFixSanitize={() =>
+            toolsAct.handleBatchAuditFix(
+              creativeResults,
+              creativeAct.byteLimit,
+              creativeDuplicates,
+              (id, fixed) =>
+                setCreativeResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'cre',
+              'sanitize',
+            )
+          }
+          onBatchFixDedup={() =>
+            toolsAct.handleBatchAuditFix(
+              creativeResults,
+              creativeAct.byteLimit,
+              creativeDuplicates,
+              (id, fixed) =>
+                setCreativeResults((prev) => prev.map((x) => (x.id === id ? { ...x, text: fixed } : x))),
+              'cre',
+              'dedup',
+            )
+          }
+          onBatchFixTempSanitize={() =>
+            toolsAct.handleBatchAuditFix(
+              tempCreativeResults,
+              creativeAct.byteLimit,
+              tempCreativeDuplicates,
+              (id, fixed) =>
+                setTempCreativeResults((prev) =>
+                  prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
+                ),
+              'tc',
+              'sanitize',
+            )
+          }
+          onBatchFixTempDedup={() =>
+            toolsAct.handleBatchAuditFix(
+              tempCreativeResults,
+              creativeAct.byteLimit,
+              tempCreativeDuplicates,
+              (id, fixed) =>
+                setTempCreativeResults((prev) =>
+                  prev.map((x) => (x.id === id ? { ...x, text: fixed } : x)),
+                ),
+              'tc',
+              'dedup',
             )
           }
           onAddMore={creativeAct.addMoreCreative}

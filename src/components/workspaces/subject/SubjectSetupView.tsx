@@ -201,6 +201,25 @@ export function SubjectSetupView({
 
       <TransferNumbersInput value={transferNumbers} onChange={onTransferNumbersChange} />
 
+      {(() => {
+        const activeCounts = subjectData.items
+          .map((it, idx) => ({
+            index: idx + 1,
+            hasContent: evalItemHasContent(it),
+            total: sumLevelCounts(it.counts, levelDef),
+          }))
+          .filter((x) => x.hasContent);
+        const uniqueTotals = new Set(activeCounts.map((x) => x.total));
+        if (activeCounts.length < 2 || uniqueTotals.size <= 1) return null;
+        return (
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-200 leading-relaxed">
+            평가요소별 배정 인원수가 서로 다릅니다 (
+            {activeCounts.map((x) => `평가요소 ${x.index}: ${x.total}명`).join(' · ')}). 결시
+            학생이 아니라면 모든 평가요소의 총 인원수가 학급 인원과 일치하는지 확인해주세요.
+          </div>
+        );
+      })()}
+
       <StickyActionBar
         tone="indigo"
         summaryText={`평가요소 ${subjectData.items.filter(evalItemHasContent).length}/${subjectData.items.length}개 · 총 ${subjectData.items.reduce((s, it) => s + sumLevelCounts(it.counts, levelDef), 0)}명`}

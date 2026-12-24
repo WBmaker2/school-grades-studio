@@ -1,5 +1,14 @@
 import { useMemo } from 'react';
-import { AlertTriangle, CheckCircle2, Filter, Loader2, ShieldAlert, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Filter,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
+import type { BatchAuditFilter } from '../../hooks/useToolsActions';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DuplicateInfo } from '../../types/neis';
@@ -17,8 +26,11 @@ interface BatchAuditBarProps {
   duplicates: Record<string | number, DuplicateInfo>;
   onlyIssues: boolean;
   isFixingBatch: boolean;
+  batchFixFilter?: BatchAuditFilter | null;
   onToggleOnlyIssues: (next: boolean) => void;
   onBatchFix?: () => void;
+  onBatchFixSanitize?: () => void;
+  onBatchFixDedup?: () => void;
 }
 
 export function BatchAuditBar({
@@ -27,8 +39,11 @@ export function BatchAuditBar({
   duplicates,
   onlyIssues,
   isFixingBatch,
+  batchFixFilter = null,
   onToggleOnlyIssues,
   onBatchFix,
+  onBatchFixSanitize,
+  onBatchFixDedup,
 }: BatchAuditBarProps) {
   const customRules = useSettingsStore((s) => s.customRules);
   const coachEnabled = useSettingsStore((s) => s.coachEnabled);
@@ -56,6 +71,14 @@ export function BatchAuditBar({
   }, [items, byteLimit, duplicates, customRules]);
 
   if (items.length === 0) return null;
+
+  const hasDedicatedHandlers = Boolean(onBatchFixSanitize || onBatchFixDedup);
+  const showAllBatchFix =
+    stats.totalIssues > 0 &&
+    Boolean(onBatchFix) &&
+    (!hasDedicatedHandlers ||
+      stats.overBytes > 0 ||
+      (stats.warnItems > 0 && stats.dupItems > 0));
 
   return (
     <div className="surface-subtle rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -131,14 +154,52 @@ export function BatchAuditBar({
           </button>
         )}
 
-        {stats.totalIssues > 0 && onBatchFix && (
+        {stats.warnItems > 0 && onBatchFixSanitize && (
+          <button
+            type="button"
+            onClick={onBatchFixSanitize}
+            disabled={isFixingBatch}
+            className="px-3 py-1.5 rounded-xl font-bold bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            title={`유의 표현이 감지된 문장 ${stats.warnItems}건을 한 번에 순화`}
+          >
+            {isFixingBatch && batchFixFilter === 'sanitize' ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Sparkles size={12} />
+            )}
+            <span>유의 표현 일괄 순화 ({stats.warnItems})</span>
+          </button>
+        )}
+
+        {stats.dupItems > 0 && onBatchFixDedup && (
+          <button
+            type="button"
+            onClick={onBatchFixDedup}
+            disabled={isFixingBatch}
+            className="px-3 py-1.5 rounded-xl font-bold bg-orange-600 hover:bg-orange-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            title={`표현이 겹치는 중복 문장 ${stats.dupItems}건을 한 번에 재작성해 해소`}
+          >
+            {isFixingBatch && batchFixFilter === 'dedup' ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <RefreshCw size={12} />
+            )}
+            <span>내용 중복 일괄 해소 ({stats.dupItems})</span>
+          </button>
+        )}
+
+        {showAllBatchFix && (
           <button
             type="button"
             onClick={onBatchFix}
             disabled={isFixingBatch}
             className="px-3 py-1.5 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
-            {isFixingBatch ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {isFixingBatch && (batchFixFilter === 'all' || batchFixFilter === null) ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : (
+              <Sparkles size={12} />
+            )}
             <span>문제 문장 일괄 보정</span>
           </button>
         )}

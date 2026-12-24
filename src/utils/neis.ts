@@ -110,6 +110,52 @@ export interface DuplicateCheckable {
   isBlank?: boolean;
 }
 
+export function getPairDuplicateScore(textA: string, textB: string): {
+  score: number;
+  sameOpening: boolean;
+} {
+  const cleanA = String(textA ?? '').trim();
+  const cleanB = String(textB ?? '').trim();
+  if (!cleanA || !cleanB) return { score: 0, sameOpening: false };
+  const sim = computeTextSimilarity(cleanA, cleanB);
+  const headA = cleanA.replace(/\s+/g, '').slice(0, 12);
+  const headB = cleanB.replace(/\s+/g, '').slice(0, 12);
+  const sameOpening = headA.length >= 10 && headA === headB;
+  return {
+    score: sameOpening ? Math.max(sim, 0.55) : sim,
+    sameOpening,
+  };
+}
+
+export const DUPLICATE_SIMILARITY_THRESHOLD = 0.46;
+
+/**
+ * 중복 쌍(유사도 >= 0.46 또는 동일 도입부)을 모두 해소하기 위해
+ * 첫 번째 기준 문장은 유지하고 겹치는 후속 문장만 최소 집합으로 선별합니다.
+ */
+export function selectDedupTargets<T extends DuplicateCheckable>(
+  items: T[],
+): Array<{ item: T; peerText: string }> {
+  const kept: string[] = [];
+  const targets: Array<{ item: T; peerText: string }> = [];
+
+  for (const item of items) {
+    const clean = String(item?.text ?? '').trim();
+    if (!clean || item?.isBlank) continue;
+
+    const matchedPeer = kept.find(
+      (anchor) => getPairDuplicateScore(clean, anchor).score >= DUPLICATE_SIMILARITY_THRESHOLD,
+    );
+    if (matchedPeer) {
+      targets.push({ item, peerText: matchedPeer });
+    } else {
+      kept.push(clean);
+    }
+  }
+
+  return targets;
+}
+
 /**
  * 학급 전체 문장 간 2-gram Jaccard 유사도 + 도입부(12자) 중복 검사
  */
@@ -126,14 +172,13 @@ export function analyzeDuplicates<T extends DuplicateCheckable>(
     let bestScore = 0;
     let bestPeer = '';
     let sameOpening = false;
-    const headI = cleanTexts[i].replace(/\s+/g, '').slice(0, 12);
 
     for (let j = 0; j < items.length; j++) {
       if (i === j || !cleanTexts[j] || items[j]?.isBlank) continue;
-      const sim = computeTextSimilarity(cleanTexts[i], cleanTexts[j]);
-      const headJ = cleanTexts[j].replace(/\s+/g, '').slice(0, 12);
-      const openingMatch = headI.length >= 10 && headI === headJ;
-      const effectiveScore = openingMatch ? Math.max(sim, 0.55) : sim;
+      const { score: effectiveScore, sameOpening: openingMatch } = getPairDuplicateScore(
+        cleanTexts[i],
+        cleanTexts[j],
+      );
 
       if (effectiveScore > bestScore) {
         bestScore = effectiveScore;
@@ -142,7 +187,7 @@ export function analyzeDuplicates<T extends DuplicateCheckable>(
       }
     }
 
-    if (bestScore >= 0.46) {
+    if (bestScore >= DUPLICATE_SIMILARITY_THRESHOLD) {
       map[items[i].id ?? i] = {
         score: Math.round(bestScore * 100),
         peer: bestPeer,
