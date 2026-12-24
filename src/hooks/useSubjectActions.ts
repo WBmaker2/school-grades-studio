@@ -298,7 +298,7 @@ export function useSubjectActions(params: {
 
     const piiSample = [
       writingStyle.exampleText,
-      ...activeItems.flatMap((it) => [it.topic, it.manualStandard]),
+      ...activeItems.flatMap((it) => [it.topic, it.manualStandard, it.performancePlanContext || '']),
     ].join('\n');
     const decision = await requestPiiDecision(piiSample);
     if (decision === 'cancel') return;
@@ -309,6 +309,9 @@ export function useSubjectActions(params: {
             ...it,
             topic: maskPromptPii(it.topic),
             manualStandard: maskPromptPii(it.manualStandard),
+            performancePlanContext: it.performancePlanContext
+              ? maskPromptPii(it.performancePlanContext)
+              : it.performancePlanContext,
           }))
         : subjectData.items;
     const styleToSend =

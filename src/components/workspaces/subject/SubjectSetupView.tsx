@@ -18,12 +18,14 @@ interface SubjectSetupViewProps {
   transferNumbers: string;
   isGenerating: boolean;
   isParsingFile: boolean;
+  isParsingPlan: boolean;
   onLevelModeChange: (mode: LevelMode) => void;
   onLevelNameChange: (id: string, value: string) => void;
   onUpdateItem: (id: string, patch: Partial<EvalItem>) => void;
   onAddItem: () => void;
   onRemoveItem: (id: string) => void;
   onUploadFile: (file: File, itemId: string) => void;
+  onUploadPlanFile: (file: File, itemId: string, currentSubject: string) => void;
   onRandomPickChange: (count: number) => void;
   onTransferNumbersChange: (val: string) => void;
   onGenerate: () => void;
@@ -40,12 +42,14 @@ export function SubjectSetupView({
   transferNumbers,
   isGenerating,
   isParsingFile,
+  isParsingPlan,
   onLevelModeChange,
   onLevelNameChange,
   onUpdateItem,
   onAddItem,
   onRemoveItem,
   onUploadFile,
+  onUploadPlanFile,
   onRandomPickChange,
   onTransferNumbersChange,
   onGenerate,
@@ -68,7 +72,17 @@ export function SubjectSetupView({
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">성취 수준 단계</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                성취 수준 단계
+              </span>
+              <span
+                className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-100/80 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 whitespace-nowrap"
+                title="설정한 단계와 표기명은 브라우저에 저장되어 새 프로젝트에도 자동 적용됩니다."
+              >
+                자동 저장됨
+              </span>
+            </div>
             <div className="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5">
               {(['3', '4', '5'] as const).map((mode) => (
                 <button
@@ -126,9 +140,11 @@ export function SubjectSetupView({
             gradeLevel={gradeLevel}
             levelDef={levelDef}
             isParsing={isParsingFile}
+            isParsingPlan={isParsingPlan}
             onChange={(patch) => onUpdateItem(item.id, patch)}
             onRemove={() => onRemoveItem(item.id)}
             onUploadFile={(file) => onUploadFile(file, item.id)}
+            onUploadPlanFile={(file, subj) => onUploadPlanFile(file, item.id, subj)}
           />
         ))}
 

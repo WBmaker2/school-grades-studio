@@ -66,6 +66,10 @@ export interface EvalItem {
   topic: string;
   achievementStandard: string;
   manualStandard: string;
+  /** 수행평가 계획 파일에서 해당 과목만 발췌한 AI 참고자료 */
+  performancePlanContext?: string;
+  /** 참고자료로 불러온 수행평가 계획 원본 파일명 */
+  performancePlanFileName?: string;
   counts: Record<string, number>;
   specificPositions: Record<string, string>;
 }

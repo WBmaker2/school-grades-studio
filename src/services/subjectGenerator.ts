@@ -179,6 +179,7 @@ export async function generateSubjectBatch(params: {
 4. 학생들끼리 도입부 어구나 어휘가 반복되지 않게 문장 구조를 다양하게 변주하세요.
 5. 모든 문장은 '~함.', '~임.' 등 명사형 종결어미로 끝내세요.
 6. 각 문장 앞에는 반드시 ${levelTagText} 중 해당하는 수준 태그를 붙이세요. 태그 밖 문장 본문에는 수준 이름을 쓰지 마세요.
+7. [수행평가 계획 참고자료]가 제공되면 해당 과목에서 학생이 실제로 수행한 과제·평가 요소·평가 기준을 반영해 구체적으로 서술하되, 배점·시기·표 기호나 기준 문구를 그대로 복사하지 마세요.
 결과는 JSON 객체 { "list": ["[수준] 문장1", ...] } 형태여야 합니다.`;
   const systemPrompt = `${baseSystemPrompt}\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${styleBlock}`;
 
@@ -191,9 +192,13 @@ export async function generateSubjectBatch(params: {
     if (!topicText && !standardText) continue;
 
     const chunks = splitCountsIntoChunks(item.counts, levelDef, AI_CHUNK_SIZE);
+    const planText = (item.performancePlanContext || '').trim();
     let targetCriteria = '';
     if (standardText) targetCriteria += `[성취기준]: ${standardText}\n`;
     if (topicText) targetCriteria += `[세부 평가내용]: ${topicText}\n`;
+    if (planText) {
+      targetCriteria += `[수행평가 계획 참고자료 (${item.subject || '해당 교과'})]:\n${planText}\n`;
+    }
 
     const startChunk = resumeCursor && i === resumeCursor.itemIndex ? resumeCursor.chunkIndex : 0;
     for (let cIdx = startChunk; cIdx < chunks.length; cIdx++) {
@@ -284,10 +289,12 @@ export async function generateAdditionalSubject(
   activeItems.forEach((it, i) => {
     const st = [it.achievementStandard.trim(), it.manualStandard.trim()].filter(Boolean).join('\n');
     const tp = it.topic.trim();
+    const pl = (it.performancePlanContext || '').trim();
     if (st || tp) {
       criteria += `[평가요소 ${i + 1}]\n`;
       if (st) criteria += `성취기준: ${st}\n`;
       if (tp) criteria += `세부 평가내용: ${tp}\n`;
+      if (pl) criteria += `수행평가 계획 참고자료 (${it.subject || '해당 교과'}): ${pl}\n`;
     }
   });
 

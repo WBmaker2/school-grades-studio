@@ -17,7 +17,12 @@ import type {
   WorkspaceSnapshot,
   WritingStyleConfig,
 } from '../types/domain';
-import { makeEvalItem } from '../utils/evalLevels';
+import {
+  createDefaultLevelNames,
+  loadSavedLevelPreference,
+  makeEvalItem,
+  saveLevelPreference,
+} from '../utils/evalLevels';
 import type { TeacherPresetPackV1 } from '../utils/presetShare';
 import {
   clearWorkspaceSnapshot,
@@ -175,8 +180,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
     setGradeLevel: (v) => mutate('gradeLevel', v),
     setSelectedModel: (v) => mutate('selectedModel', v),
     setWritingStyle: (v) => mutate('writingStyle', v),
-    setLevelMode: (v) => mutate('levelMode', v),
-    setLevelNames: (v) => mutate('levelNames', v),
+    setLevelMode: (v) => {
+      const nextMode = resolve(v, get().levelMode);
+      set({ levelMode: nextMode });
+      saveLevelPreference(nextMode, get().levelNames);
+      schedulePersist();
+    },
+    setLevelNames: (v) => {
+      const nextNames = resolve(v, get().levelNames);
+      set({ levelNames: nextNames });
+      saveLevelPreference(get().levelMode, nextNames);
+      schedulePersist();
+    },
     setTransferNumbers: (v) => mutate('transferNumbers', v),
     setSubjectData: (v) => mutate('subjectData', v),
     setSubjectResults: (v) => mutate('subjectResults', v),
@@ -250,13 +265,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
     createProjectSlot: (name, presetSnapshot) => {
       const state = get();
       const synced = syncCurrentSlotInStore(state);
+      const savedPref = loadSavedLevelPreference();
+      const defaultNames = {
+        ...createDefaultLevelNames(),
+        ...(savedPref?.names || state.levelNames),
+      };
       const newId = `slot_${Date.now()}`;
       const newSnap: Partial<WorkspaceSnapshot> = presetSnapshot || {
         gradeLevel: state.gradeLevel,
         selectedModel: state.selectedModel,
         writingStyle: state.writingStyle,
-        levelMode: state.levelMode,
-        levelNames: state.levelNames,
+        levelMode: savedPref?.mode ?? state.levelMode,
+        levelNames: defaultNames,
       };
       const nextStore: ProjectStoreV3 = {
         version: 3,
@@ -400,12 +420,17 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
     resetAll: () => {
       clearWorkspaceSnapshot();
       const state = get();
+      const savedPref = loadSavedLevelPreference();
       set({
         ...snapshotToFields(
           {
             gradeLevel: state.gradeLevel,
             selectedModel: state.selectedModel,
             writingStyle: state.writingStyle,
+            levelMode: savedPref?.mode ?? state.levelMode,
+            levelNames: savedPref?.names
+              ? { ...createDefaultLevelNames(), ...savedPref.names }
+              : state.levelNames,
           },
           state.gradeLevel,
         ),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, HelpCircle, Loader2, Trash2, Upload } from 'lucide-react';
+import { BookOpen, FileText, HelpCircle, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
@@ -14,9 +14,11 @@ interface EvalItemCardProps {
   gradeLevel: GradeLevel;
   levelDef: LevelDef;
   isParsing: boolean;
+  isParsingPlan: boolean;
   onChange: (patch: Partial<EvalItem>) => void;
   onRemove: () => void;
   onUploadFile: (file: File) => void;
+  onUploadPlanFile: (file: File, currentSubject: string) => void;
 }
 
 export function EvalItemCard({
@@ -26,14 +28,18 @@ export function EvalItemCard({
   gradeLevel,
   levelDef,
   isParsing,
+  isParsingPlan,
   onChange,
   onRemove,
   onUploadFile,
+  onUploadPlanFile,
 }: EvalItemCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const planFileRef = useRef<HTMLInputElement>(null);
   const customStandards = useSettingsStore((s) => s.customStandards);
   const [showStandardPicker, setShowStandardPicker] = useState(false);
   const [showUploadGuide, setShowUploadGuide] = useState(false);
+  const [showPlanDetail, setShowPlanDetail] = useState(false);
   const [guideMode, setGuideMode] = useState<'onboarding' | 'manual'>('manual');
   const [curriculum, setCurriculum] = useState<GradeCurriculumMap>({});
 
@@ -104,6 +110,16 @@ export function EvalItemCard({
             </button>
             <button
               type="button"
+              onClick={() => planFileRef.current?.click()}
+              disabled={isParsingPlan}
+              className="px-2.5 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/80 dark:bg-teal-950/50 text-teal-700 dark:text-teal-200 text-xs font-bold hover:bg-teal-100 dark:hover:bg-teal-900/60 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="수행평가 계획(.hwpx/.docx/.pdf/.xlsx/.csv/.txt)에서 해당 과목 내용만 발췌해 AI 참고자료로 활용"
+            >
+              {isParsingPlan ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
+              <span>수행평가 계획 파일 업로드</span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setGuideMode('manual');
                 setShowUploadGuide(true);
@@ -124,6 +140,17 @@ export function EvalItemCard({
                 const file = e.target.files?.[0];
                 if (fileRef.current) fileRef.current.value = '';
                 if (file) onUploadFile(file);
+              }}
+            />
+            <input
+              ref={planFileRef}
+              type="file"
+              accept=".hwpx,.docx,.pdf,.xlsx,.csv,.txt,.hwp,.xls"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (planFileRef.current) planFileRef.current.value = '';
+                if (file) onUploadPlanFile(file, currentSubject);
               }}
             />
             {total > 1 && (
@@ -195,6 +222,59 @@ export function EvalItemCard({
           className="surface-input w-full p-3 border rounded-xl text-xs sm:text-sm leading-relaxed resize-y"
         />
       </div>
+
+      {item.performancePlanContext?.trim() && (
+        <div className="rounded-xl border border-teal-200/80 dark:border-teal-800/80 bg-teal-50/60 dark:bg-teal-950/35 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 min-w-0">
+              <FileText size={13} className="flex-shrink-0 text-teal-600 dark:text-teal-400" />
+              <span className="truncate">
+                AI 참고자료 · 수행평가 계획 ({item.subject || currentSubject})
+                {item.performancePlanFileName ? ` · ${item.performancePlanFileName}` : ''}
+              </span>
+              <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 flex-shrink-0 tabular-nums">
+                {item.performancePlanContext.trim().length.toLocaleString()}자
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowPlanDetail((v) => !v)}
+                className="text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
+              >
+                {showPlanDetail ? '접기' : '내용 확인·수정'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    performancePlanContext: '',
+                    performancePlanFileName: '',
+                  })
+                }
+                className="p-0.5 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                title="수행평가 계획 참고자료 제거"
+                aria-label="수행평가 계획 참고자료 제거"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+          {showPlanDetail ? (
+            <textarea
+              value={item.performancePlanContext}
+              onChange={(e) => onChange({ performancePlanContext: e.target.value })}
+              rows={5}
+              className="surface-input w-full p-2.5 border rounded-lg text-xs leading-relaxed resize-y"
+              aria-label="수행평가 계획 AI 참고자료 내용"
+            />
+          ) : (
+            <p className="text-[11px] text-teal-900/75 dark:text-teal-100/75 line-clamp-2 leading-relaxed">
+              {item.performancePlanContext}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">

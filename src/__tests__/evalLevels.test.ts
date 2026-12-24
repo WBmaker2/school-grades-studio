@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   makeDefaultBatchRows,
   resizeBehaviorBatchRows,
@@ -8,13 +8,63 @@ import {
   buildLevelDef,
   createDefaultLevelNames,
   evalItemHasContent,
+  LEVEL_PREFERENCE_STORAGE_KEY,
   levelTone,
+  loadSavedLevelPreference,
   makeEvalItem,
+  saveLevelPreference,
   splitCountsIntoChunks,
   sumLevelCounts,
 } from '../utils/evalLevels';
 
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (k: string) => map.get(k) ?? null,
+    key: (i: number) => [...map.keys()][i] ?? null,
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+  };
+}
+
 describe('Evaluation level definitions & chunking', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', createMemoryStorage());
+  });
+
+  it('persists level preference in localStorage and hydrates new projects automatically', () => {
+    expect(loadSavedLevelPreference()).toBeNull();
+    saveLevelPreference('4', {
+      ...createDefaultLevelNames(),
+      매우잘함: '탁월',
+      노력요함: '기초',
+    });
+
+    const loaded = loadSavedLevelPreference();
+    expect(loaded?.mode).toBe('4');
+    expect(loaded?.names['매우잘함']).toBe('탁월');
+    expect(loaded?.names['노력요함']).toBe('기초');
+
+    const freshProject = snapshotToFields();
+    expect(freshProject.levelMode).toBe('4');
+    expect(freshProject.levelNames['매우잘함']).toBe('탁월');
+    expect(freshProject.levelNames['노력요함']).toBe('기초');
+
+    // Explicit project snapshot still preserves its own level settings
+    const explicit = snapshotToFields({ levelMode: '5', levelNames: { A: '최상' } });
+    expect(explicit.levelMode).toBe('5');
+    expect(explicit.levelNames.A).toBe('최상');
+
+    localStorage.removeItem(LEVEL_PREFERENCE_STORAGE_KEY);
+  });
   it('builds 3-level, 4-level, and 5-level definitions with custom label overrides', () => {
     const defaults = createDefaultLevelNames();
     const def3 = buildLevelDef('3', defaults);
@@ -92,5 +142,11 @@ describe('Evaluation level definitions & chunking', () => {
     const empty = makeEvalItem('국어');
     expect(evalItemHasContent(empty)).toBe(false);
     expect(evalItemHasContent({ ...empty, topic: '의견을 제시하고 토의하기' })).toBe(true);
+    expect(
+      evalItemHasContent({
+        ...empty,
+        performancePlanContext: '[6수01-05] 분수의 덧셈 원리 탐구하기',
+      }),
+    ).toBe(true);
   });
 });

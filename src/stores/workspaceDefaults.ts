@@ -17,6 +17,7 @@ import {
   createDefaultLevelNames,
   DEFAULT_LEVEL_COUNTS,
   DEFAULT_LEVEL_POSITIONS,
+  loadSavedLevelPreference,
   makeEvalItem,
 } from '../utils/evalLevels';
 
@@ -110,16 +111,24 @@ export function snapshotToFields(
   data?: Partial<WorkspaceSnapshot>,
   keepGradeFrom?: GradeLevel | null,
 ): WorkspaceFields {
+  const savedLevelPref = loadSavedLevelPreference();
+  const hasExplicitMode =
+    data?.levelMode === '3' || data?.levelMode === '4' || data?.levelMode === '5';
+  const hasExplicitNames =
+    Boolean(data?.levelNames) && Object.keys(data?.levelNames || {}).length > 0;
+  const fallbackMode: LevelMode = savedLevelPref?.mode ?? '3';
+  const baseNames = {
+    ...createDefaultLevelNames(),
+    ...(savedLevelPref?.names || {}),
+  };
+
   return {
     gradeLevel:
       keepGradeFrom !== undefined ? (data?.gradeLevel ?? keepGradeFrom) : (data?.gradeLevel ?? null),
     selectedModel: resolveModel(data?.selectedModel),
     writingStyle: data?.writingStyle || DEFAULT_WRITING_STYLE,
-    levelMode:
-      data?.levelMode === '3' || data?.levelMode === '4' || data?.levelMode === '5'
-        ? data.levelMode
-        : '3',
-    levelNames: { ...createDefaultLevelNames(), ...(data?.levelNames || {}) },
+    levelMode: hasExplicitMode ? data!.levelMode! : fallbackMode,
+    levelNames: hasExplicitNames ? { ...baseNames, ...(data?.levelNames || {}) } : baseNames,
     transferNumbers: typeof data?.transferNumbers === 'string' ? data.transferNumbers : '',
     subjectData: data?.subjectData?.items?.length
       ? {

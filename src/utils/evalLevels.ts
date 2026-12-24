@@ -4,6 +4,49 @@ export const LEVELS_5: LevelId5[] = ['A', 'B', 'C', 'D', 'E'];
 export const LEVELS_4: LevelId4[] = ['매우잘함', '잘함', '보통', '노력요함'];
 export const LEVELS_3: LevelId3[] = ['상', '중', '하'];
 export const MAX_EVAL_ITEMS = 6;
+export const LEVEL_PREFERENCE_STORAGE_KEY = 'vibehong_level_pref_v1';
+
+export interface SavedLevelPreference {
+  mode: LevelMode;
+  names: Record<string, string>;
+}
+
+export function loadSavedLevelPreference(): SavedLevelPreference | null {
+  try {
+    const raw = localStorage.getItem(LEVEL_PREFERENCE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedLevelPreference>;
+    if (!parsed || (parsed.mode !== '3' && parsed.mode !== '4' && parsed.mode !== '5')) {
+      return null;
+    }
+    const names: Record<string, string> = {};
+    if (parsed.names && typeof parsed.names === 'object') {
+      for (const [k, v] of Object.entries(parsed.names)) {
+        if (typeof v === 'string' && v.trim()) {
+          names[k] = v.trim();
+        }
+      }
+    }
+    return { mode: parsed.mode, names };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLevelPreference(mode: LevelMode, names: Record<string, string>): void {
+  try {
+    const sanitized: Record<string, string> = {};
+    for (const [k, v] of Object.entries(names)) {
+      if (typeof v === 'string') sanitized[k] = v.trim();
+    }
+    localStorage.setItem(
+      LEVEL_PREFERENCE_STORAGE_KEY,
+      JSON.stringify({ mode, names: sanitized } satisfies SavedLevelPreference),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const DEFAULT_LEVEL_COUNTS: Record<string, number> = {
   A: 4,
@@ -62,7 +105,10 @@ export function makeEvalItem(subject = '국어'): EvalItem {
 
 export function evalItemHasContent(item: EvalItem): boolean {
   return Boolean(
-    item.topic.trim() || item.achievementStandard.trim() || item.manualStandard.trim(),
+    item.topic.trim() ||
+      item.achievementStandard.trim() ||
+      item.manualStandard.trim() ||
+      item.performancePlanContext?.trim(),
   );
 }
 

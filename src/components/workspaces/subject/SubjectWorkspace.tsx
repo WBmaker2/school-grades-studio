@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, useRef } from 'react';
+import { usePerformancePlanUpload } from '../../../hooks/usePerformancePlanUpload';
 import { useSubjectActions } from '../../../hooks/useSubjectActions';
 import type { useToolsActions } from '../../../hooks/useToolsActions';
 import type { GeminiRequestConfig } from '../../../services/geminiClient';
@@ -17,6 +18,9 @@ const UploadPreviewModal = lazy(() =>
 );
 const EvalUploadIssueModal = lazy(() =>
   import('./EvalUploadIssueModal').then((m) => ({ default: m.EvalUploadIssueModal })),
+);
+const PerformancePlanModal = lazy(() =>
+  import('./PerformancePlanModal').then((m) => ({ default: m.PerformancePlanModal })),
 );
 
 interface SubjectWorkspaceProps {
@@ -51,6 +55,7 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
 
   const transferList = useMemo(() => parseTransferNumbers(transferNumbers), [transferNumbers]);
   const subjectAct = useSubjectActions({ config, transferList });
+  const planAct = usePerformancePlanUpload();
   const retryFileInputRef = useRef<HTMLInputElement>(null);
   const retryItemIdRef = useRef<string>('');
 
@@ -105,6 +110,7 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
           transferNumbers={transferNumbers}
           isGenerating={subjectAct.isGenerating}
           isParsingFile={subjectAct.isParsingFile}
+          isParsingPlan={planAct.isParsingPlan}
           onLevelModeChange={setLevelMode}
           onLevelNameChange={(id, val) => setLevelNames((prev) => ({ ...prev, [id]: val }))}
           onUpdateItem={(id, patch) =>
@@ -125,6 +131,7 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
             )
           }
           onUploadFile={subjectAct.handleUploadEvalFile}
+          onUploadPlanFile={planAct.handleUploadPlanFile}
           onRandomPickChange={subjectAct.setRandomItemCount}
           onTransferNumbersChange={setTransferNumbers}
           onGenerate={subjectAct.generateSubject}
@@ -217,6 +224,18 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
             }}
             onApplyLevelsAndReparse={subjectAct.applyDetectedLevelsAndReparse}
             onContinueWithPartialMeta={subjectAct.continueWithPartialMeta}
+          />
+        </Suspense>
+      )}
+
+      {planAct.planPreview && (
+        <Suspense fallback={null}>
+          <PerformancePlanModal
+            preview={planAct.planPreview}
+            onClose={() => planAct.setPlanPreview(null)}
+            onSelectSubject={planAct.changePlanSubject}
+            onChangeText={planAct.updatePlanText}
+            onApply={planAct.applyPlanPreview}
           />
         </Suspense>
       )}
