@@ -5,6 +5,7 @@ import {
   dedupeExactSentences,
   enforceSingleSentence,
   extractForbiddenOpenings,
+  isMalformedSentenceArtifact,
   normalizeSentenceKey,
   runWithConcurrency,
 } from '../utils/aiHelpers';
@@ -82,5 +83,36 @@ describe('AI batch helpers (forbidden openings & concurrency pool)', () => {
     const hint = buildForbiddenExactHint(['[상] 근거를 들어 말함.']);
     expect(hint).toContain('완전 중복 금지');
     expect(hint).toContain('근거를 들어 말함.');
+  });
+
+  it('detects JSON/protocol artifacts while preserving valid Korean sentences with quotes', () => {
+    expect(isMalformedSentenceArtifact('"result": "success",')).toBe(true);
+    expect(isMalformedSentenceArtifact('"result": "success",.')).toBe(true);
+    expect(isMalformedSentenceArtifact('"list": [')).toBe(true);
+    expect(isMalformedSentenceArtifact('"list": [.')).toBe(true);
+    expect(
+      isMalformedSentenceArtifact(
+        '" 빈도를 묻고 답하는 다양한 표현을 정확하게 듣고 대화의 세부 정보를 완벽하게 파악함.",',
+      ),
+    ).toBe(true);
+    expect(isMalformedSentenceArtifact('" 일상생활')).toBe(true);
+    expect(isMalformedSentenceArtifact('" 일상생활.')).toBe(true);
+    expect(isMalformedSentenceArtifact('success')).toBe(true);
+
+    expect(
+      isMalformedSentenceArtifact(
+        '[매우잘함] 빈도를 묻고 답하는 다양한 표현을 정확하게 듣고 대화의 세부 정보를 완벽하게 파악함.',
+      ),
+    ).toBe(false);
+    expect(
+      isMalformedSentenceArtifact(
+        '"어린 왕자"를 읽고 주인공의 마음에 공감하며 자신의 생각을 표현함.',
+      ),
+    ).toBe(false);
+    expect(
+      isMalformedSentenceArtifact(
+        '수업 시간에 "왜 그럴까?"라고 질문하며 적극적으로 탐구함.',
+      ),
+    ).toBe(false);
   });
 });

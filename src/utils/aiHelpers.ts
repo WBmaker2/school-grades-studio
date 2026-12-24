@@ -58,7 +58,29 @@ export function enforceSingleSentence(text: string): string {
 }
 
 /**
- * 기존 문장 집합과 완전히 똑같은 문장을 제거하고, 새로 채택된 문장 목록을 반환합니다.
+ * AI 응답에서 JSON 구문 파편·잘린 따옴표·상태 토큰 등이 문장으로 잘못 유입되었는지 판별합니다.
+ */
+export function isMalformedSentenceArtifact(raw: string): boolean {
+  const s = String(raw ?? '').trim();
+  if (!s) return true;
+  // JSON 구분자·기호만으로 이루어진 문자열
+  if (/^[\s{}\[\],:."'`]+$/.test(s)) return true;
+  // JSON 키-값 라인 (예: `"result": "success",`, `"list": [`)
+  if (/^["']?(?:result|list|items|status|error|message|data)["']?\s*:/i.test(s)) return true;
+  // 단순 영문 상태/리터럴 토큰 (예: `success`, `ok`, `null`, `true`)
+  if (/^["']?(?:success|ok|done|error|null|undefined|true|false)["']?[,.\s]*$/i.test(s)) return true;
+  // JSON 배열 원소 끝 쉼표 파편 (예: `" ... 함.",` 또는 `" ... 함.",.`)
+  if (/["']\s*,\s*\.?$/.test(s)) return true;
+  // 닫히지 않은 선행 큰따옴표로 시작하는 잘린 JSON 문자열 (예: `" 일상생활`, `" 일상생활.`)
+  if (s.startsWith('"') && s.indexOf('"', 1) === -1) return true;
+  // 구조 시작 기호 파편
+  if (/^\s*[\[{]\s*\.?$/.test(s) || /:\s*[\[{]\s*\.?$/.test(s)) return true;
+  return false;
+}
+
+/**
+ * 기존 문장 집합과 완전히 똑같은 문장 및 비정상 JSON 파편을 제거하고,
+ * 새로 채택된 문장 목록을 반환합니다.
  */
 export function dedupeExactSentences(
   candidates: string[],
@@ -67,7 +89,7 @@ export function dedupeExactSentences(
   const accepted: string[] = [];
   for (const raw of candidates) {
     const cleaned = String(raw ?? '').trim();
-    if (!cleaned) continue;
+    if (!cleaned || isMalformedSentenceArtifact(cleaned)) continue;
     const key = normalizeSentenceKey(cleaned);
     if (!key || existingKeys.has(key)) continue;
     existingKeys.add(key);

@@ -13,6 +13,7 @@ import {
   buildForbiddenOpeningHint,
   dedupeExactSentences,
   enforceSingleSentence,
+  isMalformedSentenceArtifact,
   normalizeSentenceKey,
 } from '../utils/aiHelpers';
 import { evalItemHasContent, splitCountsIntoChunks, sumLevelCounts } from '../utils/evalLevels';
@@ -231,16 +232,15 @@ export async function generateSubjectBatch(params: {
         },
         userQuery,
         systemPrompt,
+        { mode: 'list' },
       );
 
-      let rawList = Array.isArray(response.list) ? response.list.filter(Boolean) : null;
-      if (!rawList && typeof response.result === 'string' && response.result.trim()) {
-        rawList = response.result
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => l.length > 5);
-      }
-      if (!rawList || rawList.length === 0) {
+      const rawList = Array.isArray(response.list)
+        ? response.list
+            .map((s) => String(s ?? '').trim())
+            .filter((s) => s.length > 0 && !isMalformedSentenceArtifact(s))
+        : [];
+      if (rawList.length === 0) {
         throw new Error('AI 응답 형식이 올바르지 않습니다. 다시 시도해주세요.');
       }
 
@@ -263,6 +263,7 @@ export async function generateSubjectBatch(params: {
             },
             `평가 조건:\n${targetCriteria}\n부족한 ${deficit}개의 서로 다른 평가 문장을 추가로 작성하세요. list 길이는 정확히 ${deficit}이며, 각 항목은 반드시 **딱 1문장**이어야 합니다.${extraHint}`,
             systemPrompt,
+            { mode: 'list' },
           );
           if (Array.isArray(refillRes.list)) {
             const added = dedupeExactSentences(refillRes.list.filter(Boolean), seenKeys);
@@ -315,7 +316,7 @@ export async function generateAdditionalSubject(
   const systemPrompt = `사용자의 평가 기준(성취기준 및 세부 평가내용)을 바탕으로 추가적인 교과 평가 문장을 생성하세요. 초등학교 학생 수준에 맞는 쉽고 바른 우리말을 사용하고, 각 항목은 반드시 **정확히 1문장**으로 서로 겹치지 않게 작성하며 '~함.', '~임.'으로 끝내세요. JSON 객체 { "list": ["딱 1문장", ...] } 형식으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle, { singleSentencePerItem: true })}`;
   const userQuery = `평가 기준:\n${criteria}\n추가로 생성할 문장 개수: ${count}개\n다양한 수준으로 섞어 각 항목을 서로 다른 1문장씩 생성해주세요.`;
 
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'list' });
   const seenKeys = new Set<string>();
   const uniqueList = dedupeExactSentences(response.list || [], seenKeys).slice(0, count);
   return uniqueList.map((text, index) => ({
@@ -334,7 +335,7 @@ export async function regenerateSubjectItem(
 ): Promise<string> {
   const systemPrompt = `입력된 교과 평가 문장을 동일한 의미를 가지지만 다른 표현과 도입부 구조의 **정확히 1문장**으로 재작성하세요. 초등학생 생기부에 적합한 쉬운 우리말을 사용하고 '~함.', '~임.'으로 끝내세요. JSON 객체 { "result": "재작성된 1문장" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle, { singleSentencePerItem: true })}`;
   const userQuery = `원본 문장: "${originalText}"\n다른 어휘와 표현으로 1문장으로 재작성해주세요.`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'result' });
   const fixed = response.result || response.list?.[0];
   if (!fixed) throw new Error('문장 재작성 응답이 비어 있습니다.');
   return checkSpelling(enforceSingleSentence(fixed));

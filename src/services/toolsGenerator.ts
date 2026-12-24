@@ -35,6 +35,7 @@ export async function generateSimilarBatch(params: {
       },
       userQuery,
       systemPrompt,
+      { mode: 'list' },
     );
     if (!Array.isArray(response.list)) {
       throw new Error('AI 응답 형식이 올바르지 않습니다.');
@@ -47,6 +48,7 @@ export async function generateSimilarBatch(params: {
           config,
           `원본 문장: "${inputSentence}"\n부족한 유사 문장 ${deficit}개를 추가로 작성하세요.${buildForbiddenOpeningHint([...collected, ...items])}`,
           systemPrompt,
+          { mode: 'list' },
         );
         if (Array.isArray(refill.list)) {
           items = [...items, ...refill.list.map((t) => String(t || '').trim()).filter(Boolean)];
@@ -75,7 +77,7 @@ export async function generateCumulativeList(
 ): Promise<SimpleResultItem[]> {
   const systemPrompt = `당신은 초등학교 교사의 누가기록(행동발달 세부사항) 작성을 돕는 전문가입니다. 입력된 긴 기록을 분석하여 날짜별·상황별로 활용하기 좋은 간결한 관찰 사실 문장으로 분해하세요. 모든 문장은 '~함.', '~임.' 등 명사형 종결어미로 끝내고 JSON 객체 { "list": ["세부 문장1", ...] }으로 반환하세요.${buildStyleInstruction(writingStyle)}`;
   const userQuery = `원본 누가기록 문장들: "${inputRecords}"\n최소 개수: ${countPerSentence}개`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'list' });
   if (!Array.isArray(response.list)) {
     throw new Error('AI 응답 형식이 올바르지 않습니다.');
   }
@@ -144,6 +146,7 @@ export async function runNeisAuditFix(params: {
     },
     userQuery,
     systemPrompt,
+    { mode: 'result' },
   );
   const fixed = response.result || response.list?.[0];
   if (!fixed) throw new Error('문장 보정 응답이 비어 있습니다.');

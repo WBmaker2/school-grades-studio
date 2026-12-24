@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { FALLBACK_MODEL_ID, FIXED_MODEL_ID } from '../data/models';
 import { GLOBAL_EVAL_RULES } from '../data/prompts';
+import { isMalformedSentenceArtifact } from '../utils/aiHelpers';
 import {
   extractRetryAfterMs,
   globalGeminiRateLimiter,
@@ -14,6 +15,8 @@ export interface GeminiStructuredResponse {
   result?: string;
   list?: string[];
 }
+
+export type StructuredResponseMode = 'auto' | 'list' | 'result';
 
 export interface GeminiRequestConfig {
   apiKey: string;
@@ -35,6 +38,41 @@ const STRUCTURED_SCHEMA = {
     list: { type: 'array', items: { type: 'string' } },
   },
 };
+
+const LIST_SCHEMA = {
+  type: 'object',
+  properties: {
+    list: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['list'],
+};
+
+const RESULT_SCHEMA = {
+  type: 'object',
+  properties: {
+    result: { type: 'string' },
+  },
+  required: ['result'],
+};
+
+const FAILED_OR_INCOMPLETE_STATUSES = new Set([
+  'failed',
+  'cancelled',
+  'incomplete',
+  'budget_exceeded',
+]);
+
+function createMalformedResponseError(message: string): Error {
+  const err = new Error(message);
+  err.name = 'MalformedAiResponseError';
+  return err;
+}
+
+function getSchemaForMode(mode: StructuredResponseMode): Record<string, unknown> {
+  if (mode === 'list') return LIST_SCHEMA;
+  if (mode === 'result') return RESULT_SCHEMA;
+  return STRUCTURED_SCHEMA;
+}
 
 const COOLDOWN_BACKOFF_MS = [12_000, 25_000];
 
@@ -111,38 +149,121 @@ function formatApiError(err: unknown, activeModel: string): Error {
       'API 키가 올바르지 않거나 권한이 없습니다. 상단 API 설정에서 연결 테스트를 진행해주세요.',
     );
   }
+  if ((err as { name?: string } | null)?.name === 'MalformedAiResponseError') {
+    return new Error(msg);
+  }
   return new Error(`AI API 오류: ${msg}`);
 }
 
-export function parseJsonResponse(rawText: string): GeminiStructuredResponse {
+function stripMarkdownFence(rawText: string): string {
   let jsonText = rawText.trim();
   if (jsonText.startsWith('```json')) jsonText = jsonText.slice(7);
   else if (jsonText.startsWith('```')) jsonText = jsonText.slice(3);
   if (jsonText.endsWith('```')) jsonText = jsonText.slice(0, -3);
-  jsonText = jsonText.trim();
+  return jsonText.trim();
+}
 
+function isLikelyJsonText(rawText: string, strippedText: string): boolean {
+  if (strippedText.startsWith('{') || strippedText.startsWith('[')) return true;
+  if (/```(?:json)?\s*[\[{]/i.test(rawText)) return true;
+  if (/^\s*["']?(?:list|result)["']?\s*:/m.test(strippedText)) return true;
+  return false;
+}
+
+function tryParseJsonContainer(jsonText: string): unknown | undefined {
   try {
-    const parsed = JSON.parse(jsonText);
-    if (Array.isArray(parsed)) return { list: parsed.map(String) };
-    if (parsed && typeof parsed === 'object') return parsed as GeminiStructuredResponse;
+    return JSON.parse(jsonText);
   } catch {
-    const start = jsonText.indexOf('{');
-    const end = jsonText.lastIndexOf('}');
-    if (start !== -1 && end > start) {
+    const objStart = jsonText.indexOf('{');
+    const objEnd = jsonText.lastIndexOf('}');
+    if (objStart !== -1 && objEnd > objStart) {
       try {
-        return JSON.parse(jsonText.slice(start, end + 1)) as GeminiStructuredResponse;
+        return JSON.parse(jsonText.slice(objStart, objEnd + 1));
+      } catch {
+        // fall through to array slice
+      }
+    }
+    const arrStart = jsonText.indexOf('[');
+    const arrEnd = jsonText.lastIndexOf(']');
+    if (arrStart !== -1 && arrEnd > arrStart) {
+      try {
+        return JSON.parse(jsonText.slice(arrStart, arrEnd + 1));
       } catch {
         // fall through
       }
     }
+    return undefined;
+  }
+}
+
+function cleanParsedList(items: unknown[]): string[] {
+  return items
+    .map((item) => (typeof item === 'string' ? item : String(item ?? '')).trim())
+    .filter((s) => s.length > 0 && !isMalformedSentenceArtifact(s));
+}
+
+export function parseJsonResponse(
+  rawText: string,
+  mode: StructuredResponseMode = 'auto',
+): GeminiStructuredResponse {
+  const jsonText = stripMarkdownFence(rawText);
+  const parsed = tryParseJsonContainer(jsonText);
+
+  if (parsed !== undefined) {
+    if (Array.isArray(parsed)) {
+      const list = cleanParsedList(parsed);
+      if (list.length === 0) {
+        throw createMalformedResponseError('AI 응답에 유효한 문장이 없습니다. 다시 시도해주세요.');
+      }
+      return mode === 'result' ? { result: list[0], list } : { list };
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const record = parsed as Record<string, unknown>;
+      const list = Array.isArray(record.list) ? cleanParsedList(record.list) : undefined;
+      const rawResult = typeof record.result === 'string' ? record.result.trim() : undefined;
+      const result = rawResult && !isMalformedSentenceArtifact(rawResult) ? rawResult : undefined;
+
+      if (mode === 'list') {
+        if (list && list.length > 0) return { list };
+        throw createMalformedResponseError(
+          'AI 응답의 문장 목록(list)이 비어 있거나 형식이 올바르지 않습니다. 다시 시도해주세요.',
+        );
+      }
+
+      if (mode === 'result') {
+        if (result) return { result, ...(list?.length ? { list } : {}) };
+        if (list && list.length > 0) return { result: list[0], list };
+        throw createMalformedResponseError(
+          'AI 응답 문장이 비어 있거나 형식이 올바르지 않습니다. 다시 시도해주세요.',
+        );
+      }
+
+      if ((list && list.length > 0) || result) {
+        return {
+          ...(result ? { result } : {}),
+          ...(list && list.length > 0 ? { list } : {}),
+        };
+      }
+      throw createMalformedResponseError('AI 응답에 유효한 문장이 없습니다. 다시 시도해주세요.');
+    }
+  }
+
+  // JSON 형태였으나 중간에 잘렸거나 깨진 경우, 줄 단위 분할로 JSON 구문을 문장으로 유입시키지 않고 에러 처리(재시도 유도)
+  if (isLikelyJsonText(rawText, jsonText)) {
+    throw createMalformedResponseError(
+      'AI 응답이 중간에 끊기거나 JSON 형식이 올바르지 않습니다. 다시 시도해주세요.',
+    );
   }
 
   const lines = jsonText
     .split('\n')
     .map((l) => l.replace(/^[-*\d.)\s]+/, '').trim())
-    .filter((l) => l.length > 5);
-  if (lines.length > 0) return { list: lines };
-  throw new Error('AI 응답을 해석하지 못했습니다. 다시 시도해주세요.');
+    .filter((l) => l.length > 5 && !isMalformedSentenceArtifact(l));
+  if (lines.length > 0) {
+    return mode === 'result' ? { result: lines.join(' '), list: lines } : { list: lines };
+  }
+  throw createMalformedResponseError('AI 응답을 해석하지 못했습니다. 다시 시도해주세요.');
 }
 
 function extractReadablePreview(rawJsonSoFar: string): string {
@@ -192,7 +313,7 @@ export function createLinkedTimeoutSignal(
 }
 
 async function runWithResilience<T>(
-  fn: () => Promise<T>,
+  fn: (transientAttempt: number) => Promise<T>,
   options: {
     signal?: AbortSignal;
     onRateLimitWait?: RateLimitWaitCallback;
@@ -200,7 +321,8 @@ async function runWithResilience<T>(
   },
 ): Promise<T> {
   const { signal, onRateLimitWait, maxCooldownRetries = COOLDOWN_BACKOFF_MS.length } = options;
-  let transientRetries = 1;
+  let transientRetries = 2;
+  let transientAttempt = 0;
   let cooldownAttempt = 0;
 
   while (true) {
@@ -211,7 +333,7 @@ async function runWithResilience<T>(
     }
     await globalGeminiRateLimiter.acquire(signal, onRateLimitWait);
     try {
-      return await fn();
+      return await fn(transientAttempt);
     } catch (err) {
       if (isAbortError(err) || isAuthError(err) || isTimeoutError(err)) {
         throw err;
@@ -229,27 +351,31 @@ async function runWithResilience<T>(
         throw err;
       }
       transientRetries--;
+      transientAttempt++;
       await sleepAbortable(800, signal);
     }
   }
 }
 
-async function executeStructuredInteraction(
+async function executeStructuredInteraction<T>(
   ai: GoogleGenAI,
   model: string,
   userQuery: string,
   finalSystemPrompt: string,
+  parseResponse: (rawText: string) => T,
   signal?: AbortSignal,
   onStreamDelta?: (preview: string) => void,
   onRateLimitWait?: RateLimitWaitCallback,
   timeoutMs = 45000,
   schema: Record<string, unknown> = STRUCTURED_SCHEMA,
-): Promise<string> {
-  const rawText = await runWithResilience(
-    async () => {
+): Promise<T> {
+  return runWithResilience(
+    async (transientAttempt) => {
       const linked = createLinkedTimeoutSignal(signal, timeoutMs);
       try {
-        if (onStreamDelta) {
+        let rawText = '';
+        // 첫 시도는 스트리밍, 중간 끊김/파싱 실패 재시도는 비스트리밍 단건 응답으로 안정성 확보
+        if (onStreamDelta && transientAttempt === 0) {
           const stream = await ai.interactions.create(
             {
               model,
@@ -282,34 +408,65 @@ async function executeStructuredInteraction(
               e.name = 'AbortError';
               throw e;
             }
+            if (event.event_type === 'error') {
+              const errMsg = event.error?.message || '스트리밍 중 오류가 발생했습니다.';
+              throw createMalformedResponseError(`AI 응답 스트림이 중단되었습니다: ${errMsg}`);
+            }
+            if (
+              event.event_type === 'interaction.status_update' &&
+              FAILED_OR_INCOMPLETE_STATUSES.has(event.status)
+            ) {
+              throw createMalformedResponseError(
+                `AI 응답이 정상 완료되지 않았습니다 (${event.status}). 다시 시도해주세요.`,
+              );
+            }
+            if (
+              event.event_type === 'interaction.completed' &&
+              event.interaction?.status &&
+              event.interaction.status !== 'completed'
+            ) {
+              throw createMalformedResponseError(
+                `AI 응답이 중간에 종료되었습니다 (${event.interaction.status}). 다시 시도해주세요.`,
+              );
+            }
             if (event.event_type === 'step.delta' && event.delta?.type === 'text') {
               acc += event.delta.text ?? '';
               onStreamDelta(extractReadablePreview(acc));
             }
           }
-          return acc.trim();
+          rawText = acc.trim();
+        } else {
+          const interaction = await ai.interactions.create(
+            {
+              model,
+              input: userQuery,
+              system_instruction: finalSystemPrompt,
+              store: false,
+              generation_config: { thinking_level: getFastThinkingLevel(model) },
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema,
+              },
+            },
+            {
+              retries: { strategy: 'none' },
+              timeout_ms: timeoutMs,
+              fetch_options: { signal: linked.signal },
+            },
+          );
+          if (interaction.status && FAILED_OR_INCOMPLETE_STATUSES.has(interaction.status)) {
+            throw createMalformedResponseError(
+              `AI 응답이 정상 완료되지 않았습니다 (${interaction.status}). 다시 시도해주세요.`,
+            );
+          }
+          rawText = interaction.output_text?.trim() || '';
         }
 
-        const interaction = await ai.interactions.create(
-          {
-            model,
-            input: userQuery,
-            system_instruction: finalSystemPrompt,
-            store: false,
-            generation_config: { thinking_level: getFastThinkingLevel(model) },
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema,
-            },
-          },
-          {
-            retries: { strategy: 'none' },
-            timeout_ms: timeoutMs,
-            fetch_options: { signal: linked.signal },
-          },
-        );
-        return interaction.output_text?.trim() || '';
+        if (!rawText) {
+          throw createMalformedResponseError('AI 응답이 비어 있습니다. 다시 시도해주세요.');
+        }
+        return parseResponse(rawText);
       } catch (err) {
         if (linked.didTimeout()) {
           const tErr = new Error(`Request timed out after ${timeoutMs}ms`);
@@ -323,38 +480,24 @@ async function executeStructuredInteraction(
     },
     { signal, onRateLimitWait },
   );
-
-  if (!rawText) {
-    throw new Error('AI 응답이 비어 있습니다. 다시 시도해주세요.');
-  }
-  return rawText;
 }
 
 function parseRawJsonObject<T>(rawText: string): T {
-  let jsonText = rawText.trim();
-  if (jsonText.startsWith('```json')) jsonText = jsonText.slice(7);
-  else if (jsonText.startsWith('```')) jsonText = jsonText.slice(3);
-  if (jsonText.endsWith('```')) jsonText = jsonText.slice(0, -3);
-  jsonText = jsonText.trim();
-
-  try {
-    return JSON.parse(jsonText) as T;
-  } catch {
-    const start = jsonText.indexOf('{');
-    const end = jsonText.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      return JSON.parse(jsonText.slice(start, end + 1)) as T;
-    }
-    throw new Error('AI JSON 응답을 해석하지 못했습니다. 다시 시도해주세요.');
+  const jsonText = stripMarkdownFence(rawText);
+  const parsed = tryParseJsonContainer(jsonText);
+  if (parsed !== undefined && parsed !== null && typeof parsed === 'object') {
+    return parsed as T;
   }
+  throw createMalformedResponseError('AI JSON 응답을 해석하지 못했습니다. 다시 시도해주세요.');
 }
 
-async function executeWithOptionalFallback(
+async function executeWithOptionalFallback<T>(
   config: GeminiRequestConfig,
   userQuery: string,
   finalSystemPrompt: string,
   schema: Record<string, unknown>,
-): Promise<string> {
+  parseResponse: (rawText: string) => T,
+): Promise<T> {
   const trimmedKey = config.apiKey.trim();
   if (!trimmedKey) {
     throw new Error(
@@ -370,11 +513,12 @@ async function executeWithOptionalFallback(
     (activeModel === FIXED_MODEL_ID ? FALLBACK_MODEL_ID : FIXED_MODEL_ID);
 
   try {
-    const rawText = await executeStructuredInteraction(
+    const parsed = await executeStructuredInteraction(
       ai,
       activeModel,
       userQuery,
       finalSystemPrompt,
+      parseResponse,
       config.signal,
       config.onStreamDelta,
       config.onRateLimitWait,
@@ -382,7 +526,7 @@ async function executeWithOptionalFallback(
       schema,
     );
     config.onModelUsage?.(activeModel, false);
-    return rawText;
+    return parsed;
   } catch (err) {
     if (
       config.enableAutoFallback &&
@@ -393,11 +537,12 @@ async function executeWithOptionalFallback(
     ) {
       config.onFallback?.(activeModel, fallbackModel);
       try {
-        const rawFallback = await executeStructuredInteraction(
+        const parsedFallback = await executeStructuredInteraction(
           ai,
           fallbackModel,
           userQuery,
           finalSystemPrompt,
+          parseResponse,
           config.signal,
           config.onStreamDelta,
           config.onRateLimitWait,
@@ -405,7 +550,7 @@ async function executeWithOptionalFallback(
           schema,
         );
         config.onModelUsage?.(fallbackModel, true);
-        return rawFallback;
+        return parsedFallback;
       } catch (fbErr) {
         throw formatApiError(fbErr, fallbackModel);
       }
@@ -423,23 +568,30 @@ export async function callGeminiJson<T>(
 ): Promise<T> {
   const includeGlobal = options?.includeGlobalEvalRules ?? true;
   const finalSystemPrompt = includeGlobal ? `${systemPrompt}\n${GLOBAL_EVAL_RULES}` : systemPrompt;
-  const rawText = await executeWithOptionalFallback(config, userQuery, finalSystemPrompt, schema);
-  return parseRawJsonObject<T>(rawText);
+  return executeWithOptionalFallback(
+    config,
+    userQuery,
+    finalSystemPrompt,
+    schema,
+    parseRawJsonObject<T>,
+  );
 }
 
 export async function callGeminiStructured(
   config: GeminiRequestConfig,
   userQuery: string,
   systemPrompt: string,
+  options?: { mode?: StructuredResponseMode },
 ): Promise<GeminiStructuredResponse> {
+  const mode = options?.mode ?? 'auto';
   const finalSystemPrompt = `${systemPrompt}\n${GLOBAL_EVAL_RULES}`;
-  const rawText = await executeWithOptionalFallback(
+  return executeWithOptionalFallback(
     config,
     userQuery,
     finalSystemPrompt,
-    STRUCTURED_SCHEMA,
+    getSchemaForMode(mode),
+    (rawText) => parseJsonResponse(rawText, mode),
   );
-  return parseJsonResponse(rawText);
 }
 
 async function pingModel(ai: GoogleGenAI, model: string): Promise<void> {

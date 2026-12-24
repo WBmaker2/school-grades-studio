@@ -42,6 +42,43 @@ describe('Gemini client helpers, style presets & lazy curriculum loader', () => 
     });
   });
 
+  it('rejects truncated/malformed JSON instead of splitting raw JSON syntax into sentences', () => {
+    const truncatedPayload = `{
+  "result": "success",
+  "list": [
+    " 빈도를 묻고 답하는 다양한 표현을 정확하게 듣고 대화의 세부 정보를 완벽하게 파악함.",
+    " 일상생활`;
+    expect(() => parseJsonResponse(truncatedPayload, 'list')).toThrow();
+    expect(() => parseJsonResponse(truncatedPayload)).toThrow();
+
+    const truncatedFenced = '```json\n{\n  "list": [\n    "[매우잘함] 수업에 참여함.",\n    "[잘함] 일상생활';
+    expect(() => parseJsonResponse(truncatedFenced, 'list')).toThrow();
+  });
+
+  it('ignores dummy status result fields and rejects empty/artifact-only lists in list mode', () => {
+    expect(
+      parseJsonResponse(
+        JSON.stringify({
+          result: 'success',
+          list: [
+            ' [매우잘함] 빈도를 묻고 답하는 다양한 표현을 정확하게 듣고 이해함. ',
+            '"result": "success",',
+            '"list": [',
+            '" 일상생활',
+          ],
+        }),
+        'list',
+      ),
+    ).toEqual({
+      list: ['[매우잘함] 빈도를 묻고 답하는 다양한 표현을 정확하게 듣고 이해함.'],
+    });
+
+    expect(() => parseJsonResponse(JSON.stringify({ result: 'success' }), 'list')).toThrow();
+    expect(() =>
+      parseJsonResponse(JSON.stringify({ result: 'success', list: [] }), 'list'),
+    ).toThrow();
+  });
+
   it('builds teacher style instruction including few-shot example', () => {
     const instruction = buildStyleInstruction({
       tone: 'warm',

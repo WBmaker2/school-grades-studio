@@ -42,7 +42,7 @@ export async function generateBehaviorList(
 3. 모든 문장은 '~함.', '~임.'으로 끝내고 JSON 객체 { "list": ["문장1", ...] } 형태로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
 
   const userQuery = `인성: ${data.personality}\n학습: ${data.learning}\n교우관계: ${data.social}\n특이사항: "${customInfo}"\n생성할 문장 개수: ${data.count}개`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'list' });
   if (!Array.isArray(response.list) || response.list.length === 0) {
     throw new Error('AI 응답 형식이 올바르지 않습니다.');
   }
@@ -63,7 +63,7 @@ export async function generateAdditionalBehavior(
   const customInfo = buildBehaviorCustomInfo(data);
   const systemPrompt = `당신은 초등학교 교사입니다. 학생의 행동특성을 풍부하게 설명하는 추가 문장을 생성하세요. 쉬운 우리말을 사용하고 모든 문장은 '~함.', '~임.'으로 끝내며 JSON 객체 { "list": ["문장1", ...] } 형태로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `인성: ${data.personality}\n학습: ${data.learning}\n교우관계: ${data.social}\n특이사항: "${customInfo}"\n추가로 생성할 문장 개수: ${count}개`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'list' });
   return (response.list || []).map((text, index) => ({
     id: Date.now() + index,
     text: checkSpelling(text),
@@ -79,7 +79,7 @@ export async function refreshBehaviorSentence(
 ): Promise<string> {
   const systemPrompt = `당신은 생활기록부 문장 전문가입니다. 입력된 문장의 의미를 유지하되 어휘와 구조를 다양하게 변형하여 새로운 문장으로 작성하세요. 쉬운 우리말을 사용하고 '~함.', '~임.'으로 끝내며 JSON 객체 { "result": "변환문" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `원본 문장: "${oldText}"\n새롭게 표현을 바꿔주세요.`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'result' });
   const fixed = response.result || response.list?.[0];
   if (!fixed) throw new Error('문장 변환 응답이 비어 있습니다.');
   return checkSpelling(fixed);
@@ -98,7 +98,7 @@ export async function regenerateBehaviorSummaryText(
 수준 단어(매우우수/우수 등)를 그대로 쓰지 말고 구체적인 모습으로 서술하세요. 모든 문장은 '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "문단 내용" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
 
   const userQuery = `학습:${levels.학습}, 인성:${levels.인성}, 교우관계:${levels.교우관계} 수준을 반영한 행동발달 종합의견을 한 문단으로 작성하세요.`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'result' });
   const text = response.result || (Array.isArray(response.list) ? response.list.join(' ') : '');
   if (!text) throw new Error('종합의견 생성 응답이 비어 있습니다.');
   return checkSpelling(text);
@@ -150,6 +150,7 @@ export async function generateBehaviorBatch(params: {
       },
       userQuery,
       systemPrompt,
+      { mode: 'list' },
     );
     if (!Array.isArray(res.list) || res.list.length === 0) {
       throw new Error('행동발달 일괄 생성 응답 형식이 올바르지 않습니다.');
@@ -179,6 +180,7 @@ export async function generateBehaviorBatch(params: {
           },
           `누락된 다음 ${missingRows.length}명의 행동발달 종합의견을 순서대로 작성하세요. list 길이는 정확히 ${missingRows.length}입니다.\n\n${missingDesc}${refillHint}`,
           systemPrompt,
+          { mode: 'list' },
         );
         if (Array.isArray(refill.list)) {
           texts = [...texts, ...refill.list.map((t) => String(t ?? '').trim()).filter(Boolean)];

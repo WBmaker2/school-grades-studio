@@ -95,6 +95,7 @@ export async function generateCreativeBatch(params: {
       },
       userQuery,
       systemPrompt,
+      { mode: 'list' },
     );
     if (!Array.isArray(response.list)) {
       throw new Error('AI 응답 형식이 올바르지 않습니다.');
@@ -133,6 +134,7 @@ export async function generateCreativeBatch(params: {
           },
           `활동 영역: ${category}\n부족한 ${deficit}명의 학생 단락(각 ${perStudentCount}문장)을 추가로 작성하세요. list 길이는 정확히 ${deficit}입니다.${refillHint}`,
           systemPrompt,
+          { mode: 'list' },
         );
         if (Array.isArray(refill.list)) {
           batchParagraphs = [
@@ -185,7 +187,7 @@ export async function generateAdditionalCreative(
 
   const systemPrompt = `당신은 초등학교 교사입니다. 제시된 ${category} 활동을 바탕으로 구체적인 참여 모습과 태도를 담은 특기사항 평어를 추가로 생성하세요. 쉬운 우리말을 사용하고 '~함.', '~임.'으로 끝내며 JSON 객체 { "list": ["문장1", ...] }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `활동 영역: ${category}\n활동 정보: "${activityDetails}"\n추가로 생성할 문장 개수: ${count}개`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'list' });
 
   return (response.list || []).map((text, index) => ({
     id: Date.now() + index,
@@ -204,7 +206,7 @@ export async function regenerateCreativeItem(
 ): Promise<string> {
   const systemPrompt = `당신은 생활기록부 창의적 체험활동 문장 전문가입니다. 입력된 단락의 문장 개수와 활동 내용은 유지하되 표현과 도입부를 새롭게 바꾸어 하나의 단락으로 반환하세요. '~함.', '~임.'으로 끝내고 JSON 객체 { "result": "재작성 단락" }으로 반환하세요.\n\n${GRADE_LEVEL_PROMPTS[gradeLevel] || ''}${buildStyleInstruction(writingStyle)}`;
   const userQuery = `원본 창의체험 단락: "${originalText}"\n문장 개수는 유지하되 표현을 새롭게 바꿔 작성하세요.`;
-  const response = await callGeminiStructured(config, userQuery, systemPrompt);
+  const response = await callGeminiStructured(config, userQuery, systemPrompt, { mode: 'result' });
   const fixed = response.result || response.list?.[0];
   if (!fixed) throw new Error('문장 재작성 응답이 비어 있습니다.');
   return checkSpelling(fixed);
@@ -226,7 +228,7 @@ export async function generateOfficerBatch(
   const genFor = async (positionKor: string, count: number) => {
     const prompt = buildOfficerPrompt(semester, positionKor, gradeLevel);
     const query = `학기: ${semester}\n직책: ${positionKor}\n생성할 평어 개수: ${count}개\n서로 겹치지 않는 다양한 평어를 작성하세요.`;
-    const res = await callGeminiStructured(config, query, prompt);
+    const res = await callGeminiStructured(config, query, prompt, { mode: 'list' });
     if (!Array.isArray(res.list) || res.list.length === 0) {
       throw new Error('임원평어 응답 형식이 올바르지 않습니다.');
     }
@@ -266,7 +268,7 @@ export async function regenerateOfficerSingle(
   const positionKor = position === '회장' ? '학급 회장' : '학급 부회장';
   const prompt = buildOfficerPrompt(semester, positionKor, gradeLevel);
   const query = `학기: ${semester}\n직책: ${positionKor}\n기존과 다른 새로운 평어 1개를 작성하세요.`;
-  const res = await callGeminiStructured(config, query, prompt);
+  const res = await callGeminiStructured(config, query, prompt, { mode: 'list' });
   const text = res.list?.[0] || res.result;
   if (!text) throw new Error('임원평어 재생성 응답이 비어 있습니다.');
   return withOfficerPrefix(semester, position, checkSpelling(text));
