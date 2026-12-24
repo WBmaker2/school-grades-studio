@@ -329,7 +329,9 @@ export function parseNeisSubjectBlockTables(
       standard: standardText,
       standardSource,
       topic: enrichedTopic.topic,
+      rawTopic: g.topic,
       topicEnrichedFromPlan: enrichedTopic.enriched,
+      topicEnrichedSource: enrichedTopic.enriched ? 'plan' : undefined,
       counts,
       positions,
     });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, FileText, HelpCircle, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, FileText, HelpCircle, Loader2, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { loadCurriculumForGrade } from '../../../data/curriculum/loader';
 import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { EvalItem, GradeCurriculumMap, GradeLevel, LevelDef } from '../../../types/domain';
@@ -15,10 +15,12 @@ interface EvalItemCardProps {
   levelDef: LevelDef;
   isParsing: boolean;
   isParsingPlan: boolean;
+  isEnrichingTopic?: boolean;
   onChange: (patch: Partial<EvalItem>) => void;
   onRemove: () => void;
   onUploadFile: (file: File) => void;
   onUploadPlanFile: (file: File, currentSubject: string) => void;
+  onEnrichTopicWithAi?: () => void;
 }
 
 export function EvalItemCard({
@@ -29,10 +31,12 @@ export function EvalItemCard({
   levelDef,
   isParsing,
   isParsingPlan,
+  isEnrichingTopic = false,
   onChange,
   onRemove,
   onUploadFile,
   onUploadPlanFile,
+  onEnrichTopicWithAi,
 }: EvalItemCardProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const planFileRef = useRef<HTMLInputElement>(null);
@@ -223,13 +227,31 @@ export function EvalItemCard({
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-          평가 과제 · 수업 관찰 내용
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+            평가 과제 · 수업 관찰 내용
+          </label>
+          {item.performancePlanContext?.trim() && onEnrichTopicWithAi && (
+            <button
+              type="button"
+              onClick={onEnrichTopicWithAi}
+              disabled={isEnrichingTopic}
+              className="px-2.5 py-1 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/80 dark:bg-teal-950/50 text-teal-700 dark:text-teal-200 text-[11px] font-bold hover:bg-teal-100 dark:hover:bg-teal-900/60 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              title="업로드된 수행평가 계획의 단원명·교수학습 내용을 AI가 분석해 평가 과제·수업 관찰 내용을 구체적으로 정리합니다."
+            >
+              {isEnrichingTopic ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <Sparkles size={12} />
+              )}
+              <span>{isEnrichingTopic ? '교수학습 내용 정리 중...' : 'AI로 교수학습 내용 상세화'}</span>
+            </button>
+          )}
+        </div>
         <textarea
           value={item.topic}
           onChange={(e) => onChange({ topic: e.target.value })}
-          rows={2}
+          rows={item.topic.includes('\n') || item.topic.length > 90 ? 4 : 2}
           placeholder="예: 분모가 같은 분수의 덧셈 원리를 그림으로 설명하고 실생활 문제를 해결하는 수행평가"
           className="surface-input w-full p-3 border rounded-xl text-xs sm:text-sm leading-relaxed resize-y"
         />
@@ -303,7 +325,7 @@ export function EvalItemCard({
             </p>
           )}
           <p className="text-[10.5px] font-semibold text-teal-700 dark:text-teal-300">
-            ※ 오른쪽 NEIS 평가표 업로드 시 이 계획의 성취기준을 도움자료로 활용해 자동으로 매칭합니다.
+            ※ 오른쪽 NEIS 평가표 업로드 시 이 계획의 성취기준과 단원별 교수학습 내용을 AI가 함께 분석해 ‘평가 과제 · 수업 관찰 내용’을 구체적으로 자동 작성합니다.
           </p>
         </div>
       )}

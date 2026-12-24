@@ -86,10 +86,37 @@ describe('performancePlanParser', () => {
     expect(music.extractedText).toBe('');
   });
 
+  it('combines overview table and detailed per-subject section headings without losing teaching-learning content', () => {
+    const lines: PlanLine[] = [
+      { kind: 'row', text: '', cells: ['교과', '평가영역', '반영비율'] },
+      { kind: 'row', text: '', cells: ['영어', '이해·표현', '100%'] },
+      { kind: 'row', text: '', cells: ['수학', '수와 연산', '100%'] },
+      { kind: 'text', text: '2026학년도 3학년 1학기 영어과 교수학습 및 평가 운영 계획' },
+      { kind: 'row', text: '', cells: ['단원명', '성취기준', '교수학습 내용', '평가요소'] },
+      {
+        kind: 'row',
+        text: '',
+        cells: [
+          '3. 할 수 있는 것 묻고 답하기',
+          '[4영01-05]',
+          '동작 카드와 짝 대화를 통해 할 수 있는 일을 묻고 답하며 문장의 의미를 익힘.',
+          '할 수 있는 것을 묻는 문장을 읽고 의미 이해하기',
+        ],
+      },
+      { kind: 'text', text: '2026학년도 3학년 1학기 수학과 교수학습 및 평가 운영 계획' },
+      { kind: 'row', text: '', cells: ['1. 덧셈과 뺄셈', '[4수01-01]', '세 자리 수 덧셈', '덧셈하기'] },
+    ];
+
+    const eng = extractSubjectPlanSection(lines, '영어');
+    expect(eng.extractedText).toContain('3. 할 수 있는 것 묻고 답하기');
+    expect(eng.extractedText).toContain('동작 카드와 짝 대화를 통해');
+    expect(eng.extractedText).not.toContain('세 자리 수 덧셈');
+  });
+
   it('truncates overly long subject sections safely', () => {
     const lines: PlanLine[] = [
       { kind: 'text', text: '1. 수학 평가 계획' },
-      ...Array.from({ length: 120 }, (_, i) => ({
+      ...Array.from({ length: 180 }, (_, i) => ({
         kind: 'text' as const,
         text: `수행과제 ${i + 1}: 분수와 소수의 크기를 비교하고 실생활 문제를 풀이하는 활동입니다.`,
       })),

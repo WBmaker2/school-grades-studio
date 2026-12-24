@@ -51,7 +51,7 @@ export function useSubjectActions(params: {
   const randomPick =
     subjectData.items.length >= 3 ? Math.min(randomItemCount, subjectData.items.length - 1) : 0;
 
-  const evalUpload = useEvalFileUpload(levelDef);
+  const evalUpload = useEvalFileUpload(levelDef, config);
 
   const runSubjectGeneration = async (useResume: boolean) => {
     if (!gradeLevel) return;

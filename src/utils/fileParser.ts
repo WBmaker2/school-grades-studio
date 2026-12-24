@@ -420,7 +420,9 @@ export function extractEvalItems(
         standard: matched.standard,
         standardSource: matched.source,
         topic: enriched.topic,
+        rawTopic: cleanedTopic,
         topicEnrichedFromPlan: enriched.enriched,
+        topicEnrichedSource: enriched.enriched ? 'plan' : undefined,
         counts: stats.counts,
         positions: stats.positions,
       });

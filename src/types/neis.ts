@@ -100,12 +100,16 @@ export interface RatingColumnPreview {
 
 export type StandardMatchSource = 'code' | 'plan' | 'curriculum' | 'none';
 
+export type TopicEnrichSource = 'plan' | 'ai';
+
 export interface MultiItemPreview {
   label: string;
   standard: string;
   standardSource?: StandardMatchSource;
   topic: string;
+  rawTopic?: string;
   topicEnrichedFromPlan?: boolean;
+  topicEnrichedSource?: TopicEnrichSource;
   counts: Record<string, number>;
   positions: Record<string, string>;
 }
@@ -121,6 +125,13 @@ export interface UploadPreviewState {
   planStandardCount?: number;
   levelMappingNotice?: string;
   topicText: string;
+  rawTopicText?: string;
+  topicEnrichedFromPlan?: boolean;
+  topicEnrichedSource?: TopicEnrichSource;
+  subject?: string;
+  planContext?: string;
+  aiEnrichStatus?: 'idle' | 'loading' | 'done' | 'error' | 'no-key';
+  aiEnrichMessage?: string;
   ratingCols: RatingColumnPreview[];
   selectedCol: number;
 }

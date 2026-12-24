@@ -1,4 +1,4 @@
-import { ShieldCheck, Sparkles, XCircle } from 'lucide-react';
+import { Loader2, RefreshCw, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import type { LevelDef } from '../../types/domain';
 import type { StandardMatchSource, UploadPreviewState } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
@@ -29,6 +29,8 @@ interface UploadPreviewModalProps {
   levelDef: LevelDef;
   onChange: (next: UploadPreviewState | null) => void;
   onApply: () => void;
+  onRerunAiEnrich?: () => void;
+  onCancelAiEnrich?: () => void;
 }
 
 export function UploadPreviewModal({
@@ -36,9 +38,13 @@ export function UploadPreviewModal({
   levelDef,
   onChange,
   onApply,
+  onRerunAiEnrich,
+  onCancelAiEnrich,
 }: UploadPreviewModalProps) {
   if (!preview) return null;
   const levelLabelsText = levelDef.ids.map((id) => levelDef.labels[id]).join('·');
+  const isAiLoading = preview.aiEnrichStatus === 'loading';
+  const hasPlanContext = Boolean(preview.planContext?.trim());
 
   return (
     <ModalDialog
@@ -80,19 +86,98 @@ export function UploadPreviewModal({
           </div>
         )}
 
-        {preview.usedPlanAssist &&
-          ((preview.planStandardCount ?? 0) > 0 ||
-            preview.multiItems?.some((it) => it.topicEnrichedFromPlan)) && (
-          <div className="bg-teal-50 dark:bg-teal-950/45 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-start gap-2">
+        {hasPlanContext && isAiLoading && (
+          <div className="bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3 text-xs font-semibold text-indigo-800 dark:text-indigo-200 flex items-center justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0">
+              <Loader2 size={15} className="mt-0.5 flex-shrink-0 text-indigo-600 dark:text-indigo-400 animate-spin" />
+              <span>
+                {preview.aiEnrichMessage ||
+                  'AI가 수행평가 계획의 단원명·교수학습 내용을 참고해 평가 과제·수업 관찰 내용을 구체적으로 정리하고 있습니다...'}
+              </span>
+            </div>
+            {onCancelAiEnrich && (
+              <button
+                type="button"
+                onClick={onCancelAiEnrich}
+                className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-slate-700 flex-shrink-0 cursor-pointer"
+              >
+                건너뛰기
+              </button>
+            )}
+          </div>
+        )}
+
+        {hasPlanContext && preview.aiEnrichStatus === 'error' && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-xl p-3 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+            <span className="min-w-0">
+              AI 교수학습 내용 상세화에 실패해 기본 인식 결과를 표시합니다. ({preview.aiEnrichMessage})
+            </span>
+            {onRerunAiEnrich && (
+              <button
+                type="button"
+                onClick={onRerunAiEnrich}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-[11px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-slate-700 inline-flex items-center gap-1 flex-shrink-0 cursor-pointer"
+              >
+                <RefreshCw size={12} />
+                <span>다시 시도</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {hasPlanContext && preview.aiEnrichStatus === 'no-key' && (
+          <div className="bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-start gap-2">
             <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" />
             <span>
-              미리 올린 수행평가 계획
-              {(preview.planStandardCount ?? 0) > 0
-                ? `(성취기준 ${preview.planStandardCount}개)`
-                : ''}
-              을 참고해 NEIS 평가표의{' '}
-              <strong>성취기준 매칭과 단원·교수학습 내용</strong>을 보강했습니다. (아래에서 직접 수정할 수 있습니다)
+              {preview.aiEnrichMessage ||
+                'API 키를 설정하면 AI가 수행평가 계획의 교수학습 내용을 분석해 평가 과제·수업 관찰 내용을 더 구체적으로 작성합니다.'}
             </span>
+          </div>
+        )}
+
+        {preview.usedPlanAssist &&
+          !isAiLoading &&
+          preview.aiEnrichStatus !== 'error' &&
+          preview.aiEnrichStatus !== 'no-key' &&
+          (hasPlanContext ||
+            (preview.planStandardCount ?? 0) > 0 ||
+            preview.topicEnrichedFromPlan ||
+            preview.aiEnrichStatus === 'done' ||
+            preview.multiItems?.some((it) => it.topicEnrichedFromPlan)) && (
+          <div className="bg-teal-50 dark:bg-teal-950/45 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-xs font-semibold text-teal-800 dark:text-teal-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" />
+              <span>
+                {preview.aiEnrichStatus === 'done' && preview.aiEnrichMessage ? (
+                  <>
+                    {preview.aiEnrichMessage}{' '}
+                    <span className="font-normal opacity-85">(아래에서 직접 수정할 수 있습니다)</span>
+                  </>
+                ) : (
+                  <>
+                    미리 올린 수행평가 계획
+                    {(preview.planStandardCount ?? 0) > 0
+                      ? `(성취기준 ${preview.planStandardCount}개)`
+                      : ''}
+                    을 참고해 NEIS 평가표의{' '}
+                    <strong>성취기준 매칭과 단원·교수학습 내용</strong>을 보강했습니다. (아래에서 직접 수정할 수 있습니다)
+                  </>
+                )}
+              </span>
+            </div>
+            {hasPlanContext && onRerunAiEnrich && (
+              <button
+                type="button"
+                onClick={onRerunAiEnrich}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-teal-200 dark:border-teal-700 text-[11px] font-bold text-teal-700 dark:text-teal-200 hover:bg-teal-100/70 dark:hover:bg-slate-700 inline-flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                title="수행평가 계획의 단원명·교수학습 내용을 AI로 다시 분석해 구체화합니다."
+              >
+                <RefreshCw size={12} />
+                <span>
+                  {preview.aiEnrichStatus === 'done' ? 'AI로 다시 상세화' : 'AI로 교수학습 내용 상세화'}
+                </span>
+              </button>
+            )}
           </div>
         )}
 
@@ -152,8 +237,16 @@ export function UploadPreviewModal({
                       평가 과제 · 수업 관찰 내용
                     </span>
                     {it.topicEnrichedFromPlan && (
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800">
-                        수행평가 계획 교수학습 내용 반영
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
+                          it.topicEnrichedSource === 'ai'
+                            ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800'
+                            : 'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border-teal-200 dark:border-teal-800'
+                        }`}
+                      >
+                        {it.topicEnrichedSource === 'ai'
+                          ? 'AI · 수행평가 계획 교수학습 내용 반영'
+                          : '수행평가 계획 교수학습 내용 반영'}
                       </span>
                     )}
                   </div>
@@ -168,7 +261,7 @@ export function UploadPreviewModal({
                       })
                     }
                     className={`surface-input w-full p-2.5 border rounded-xl text-xs leading-relaxed ${
-                      it.topicEnrichedFromPlan ? 'h-24' : 'h-14'
+                      it.topicEnrichedFromPlan ? 'h-28' : 'h-16'
                     }`}
                     placeholder="평가요소(평가 내용)"
                   />
@@ -235,11 +328,30 @@ export function UploadPreviewModal({
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">평가 내용</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                  평가 과제 · 수업 관찰 내용
+                </p>
+                {preview.topicEnrichedFromPlan && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border ${
+                      preview.topicEnrichedSource === 'ai'
+                        ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800'
+                        : 'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border-teal-200 dark:border-teal-800'
+                    }`}
+                  >
+                    {preview.topicEnrichedSource === 'ai'
+                      ? 'AI · 수행평가 계획 교수학습 내용 반영'
+                      : '수행평가 계획 교수학습 내용 반영'}
+                  </span>
+                )}
+              </div>
               <textarea
                 value={preview.topicText}
                 onChange={(e) => onChange({ ...preview, topicText: e.target.value })}
-                className="surface-input w-full h-20 p-3 border rounded-xl text-xs leading-relaxed"
+                className={`surface-input w-full p-3 border rounded-xl text-xs leading-relaxed ${
+                  preview.topicEnrichedFromPlan ? 'h-28' : 'h-20'
+                }`}
                 placeholder="인식된 평가요소가 없습니다. 직접 입력하거나 비워두면 기존 설정이 유지됩니다."
               />
             </div>

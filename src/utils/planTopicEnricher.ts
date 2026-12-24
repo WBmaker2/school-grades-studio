@@ -16,14 +16,14 @@ export interface EnrichedTopicResult {
   unitName?: string;
 }
 
-const MAX_TEACHING_LEARNING_CHARS = 380;
+const MAX_TEACHING_LEARNING_CHARS = 500;
 
 const TEACHING_LABEL_RE =
-  /교수\s*[·\-․•/]?\s*학습\s*(?:내용|활동|과정)|주요\s*학습\s*내용|수업\s*내용|학습\s*내용/;
+  /교수\s*[·\-․•/]?\s*학습\s*(?:내용|활동|과정|방법)?|주요\s*학습\s*(?:내용|활동)|수업\s*(?:내용|활동)|학습\s*(?:내용|활동)|지도\s*내용/;
 const UNIT_LABEL_RE =
   /^(?:단원명?|대단원|소단원|주제)\s*[:：]\s*(.+)$/;
 const UNIT_HEADING_RE =
-  /^(?:■|□|◆|▶|●|\*)?\s*(?:제?\s*\d+\s*단원|\d+\s*[.)]\s*.{2,28}(?:단원)?|[1-9]\.\s+[^|]{2,28})$/;
+  /^(?:■|□|◆|▶|●|\*)?\s*(?:제?\s*\d+\s*단원|\d+\s*[.)]\s*.{2,34}(?:단원)?|[1-9]\.\s+[^|]{2,34})$/;
 const STOP_LABEL_RE =
   /^(?:평가\s*(?:요소|내용|방법|기준|시기|도구|영역|계획|과제)|성취\s*기준|반영\s*비율|배점|차시|비고|유의사항)/;
 
@@ -107,6 +107,7 @@ function makeBlock(
 }
 
 interface TableColIndices {
+  colCount: number;
   unitCol: number;
   teachingCol: number;
   standardCol: number;
@@ -122,9 +123,15 @@ function detectPlanTableCols(cells: string[]): TableColIndices | null {
   cells.forEach((cell, idx) => {
     const k = normalizeHeaderKey(cell);
     if (!k) return;
-    if (teachingCol === -1 && /교수학습|수업내용|주요학습내용|학습내용|활동내용/.test(k)) {
+    if (
+      teachingCol === -1 &&
+      /교수학습|수업내용|수업활동|주요학습|학습내용|학습활동|활동내용|지도내용/.test(k)
+    ) {
       teachingCol = idx;
-    } else if (unitCol === -1 && /^(단원|단원명|대단원|소단원|주제)/.test(k)) {
+      if (unitCol === -1 && /단원/.test(k)) {
+        unitCol = idx;
+      }
+    } else if (unitCol === -1 && /^(단원|단원명|대단원|소단원|주제|단원주제)/.test(k)) {
       unitCol = idx;
     } else if (standardCol === -1 && /성취기준/.test(k)) {
       standardCol = idx;
@@ -133,10 +140,39 @@ function detectPlanTableCols(cells: string[]): TableColIndices | null {
     }
   });
 
-  if (teachingCol !== -1) {
-    return { unitCol, teachingCol, standardCol, topicCol };
+  if (teachingCol !== -1 || unitCol !== -1) {
+    return { colCount: cells.length, unitCol, teachingCol, standardCol, topicCol };
   }
   return null;
+}
+
+function resolveShiftedCell(cells: string[], colIdx: number, headerColCount: number): string {
+  if (colIdx < 0) return '';
+  if (cells.length >= headerColCount) {
+    return (cells[colIdx] || '').trim();
+  }
+  // HWPX/DOCX 세로 병합(rowSpan)으로 앞쪽 셀이 생략된 행은 우측 정렬 오프셋으로 보정
+  const shift = headerColCount - cells.length;
+  const shiftedIdx = colIdx - shift;
+  if (shiftedIdx >= 0 && shiftedIdx < cells.length) {
+    return (cells[shiftedIdx] || '').trim();
+  }
+  return (cells[colIdx] || '').trim();
+}
+
+function splitUnitAndTeaching(cellText: string): { unitName: string; teachingLearning: string } {
+  const parts = cellText
+    .split(/\s+\/\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    const first = parts[0];
+    const rest = parts.slice(1).join(' ');
+    if (rest.length >= 10) {
+      return { unitName: first, teachingLearning: rest };
+    }
+  }
+  return { unitName: cellText.trim(), teachingLearning: '' };
 }
 
 /**
@@ -166,18 +202,38 @@ export function extractPlanTeachingBlocks(planContext: string | undefined): Plan
       continue;
     }
     if (!colMap) continue;
-    const unitRaw = colMap.unitCol !== -1 ? (cells[colMap.unitCol] || '').trim() : '';
-    if (unitRaw) carryUnit = unitRaw;
-    const teachingRaw = (cells[colMap.teachingCol] || '').trim();
+    const unitRaw = resolveShiftedCell(cells, colMap.unitCol, colMap.colCount);
+    const stdRaw = resolveShiftedCell(cells, colMap.standardCol, colMap.colCount);
+    const topicRaw = resolveShiftedCell(cells, colMap.topicCol, colMap.colCount);
+
+    let teachingRaw = resolveShiftedCell(cells, colMap.teachingCol, colMap.colCount);
+    let effectiveUnit = carryUnit;
+
+    if (colMap.teachingCol === -1 || colMap.teachingCol === colMap.unitCol) {
+      // 단원명 열 안에 "단원명 / 교수학습 내용..." 형태로 줄바꿈(/)되어 적힌 경우 분리 추출
+      const split = splitUnitAndTeaching(unitRaw || teachingRaw);
+      if (split.unitName) {
+        effectiveUnit = split.unitName;
+        carryUnit = split.unitName;
+      }
+      if (split.teachingLearning) {
+        teachingRaw = split.teachingLearning;
+      } else if (colMap.teachingCol === -1) {
+        continue;
+      }
+    } else if (unitRaw) {
+      effectiveUnit = unitRaw;
+      carryUnit = unitRaw;
+    }
+
     if (!teachingRaw || teachingRaw.length < 8) continue;
-    const stdRaw = colMap.standardCol !== -1 ? (cells[colMap.standardCol] || '').trim() : '';
-    const topicRaw = colMap.topicCol !== -1 ? (cells[colMap.topicCol] || '').trim() : '';
     const codes = [
       ...(stdRaw.match(STANDARD_CODE_GLOBAL) || []),
       ...(teachingRaw.match(STANDARD_CODE_GLOBAL) || []),
       ...(topicRaw.match(STANDARD_CODE_GLOBAL) || []),
+      ...(unitRaw.match(STANDARD_CODE_GLOBAL) || []),
     ];
-    blocks.push(makeBlock(carryUnit, teachingRaw, `${stdRaw} ${topicRaw}`, codes));
+    blocks.push(makeBlock(effectiveUnit, teachingRaw, `${stdRaw} ${topicRaw}`, codes));
   }
 
   // 2) 문단/세로 형식 추출 (단원명 아래 '교수학습 내용' 라벨 및 이어지는 설명)

@@ -76,24 +76,29 @@ export function usePerformancePlanUpload() {
       return;
     }
 
+    const planMeta = {
+      matchedLineCount:
+        planPreview.extract.matchedLineCount ||
+        trimmed.split('\n').filter(Boolean).length,
+      totalLineCount: planPreview.extract.totalLineCount,
+      detectedSubjectCount: planPreview.doc.detectedSubjects.length,
+    };
+
     setSubjectData((prev) => ({
-      items: prev.items.map((it) =>
-        it.id === planPreview.itemId
-          ? {
-              ...it,
-              subject: planPreview.selectedSubject || it.subject,
-              performancePlanContext: trimmed,
-              performancePlanFileName: planPreview.doc.fileName,
-              performancePlanMeta: {
-                matchedLineCount:
-                  planPreview.extract.matchedLineCount ||
-                  trimmed.split('\n').filter(Boolean).length,
-                totalLineCount: planPreview.extract.totalLineCount,
-                detectedSubjectCount: planPreview.doc.detectedSubjects.length,
-              },
-            }
-          : it,
-      ),
+      items: prev.items.map((it) => {
+        const isTarget = it.id === planPreview.itemId;
+        const isSameSubjectEmptyPlan =
+          !it.performancePlanContext?.trim() &&
+          (!it.subject || it.subject === planPreview.selectedSubject);
+        if (!isTarget && !isSameSubjectEmptyPlan) return it;
+        return {
+          ...it,
+          subject: planPreview.selectedSubject || it.subject,
+          performancePlanContext: trimmed,
+          performancePlanFileName: planPreview.doc.fileName,
+          performancePlanMeta: planMeta,
+        };
+      }),
     }));
 
     setToast({

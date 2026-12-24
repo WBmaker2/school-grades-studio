@@ -1,7 +1,7 @@
 import { parseRawCsvText } from './summaryParser/textFormats';
 import { normalizeCell } from './text';
 
-export const MAX_PLAN_CONTEXT_CHARS = 3000;
+export const MAX_PLAN_CONTEXT_CHARS = 6000;
 
 export interface PlanLine {
   kind: 'text' | 'row';
@@ -54,7 +54,9 @@ const CODE_CHAR_TO_SUBJECT = new Map<string, string>(
 
 const STANDARD_CODE_GLOBAL = /[246]([국도사수과실체음미영바슬즐])\d{2}-\d{2}/g;
 const HEADING_PREFIX_PATTERN =
-  /^(?:[0-9]+|[IVXivx]+|[가-하]|[①-⑮]|[■□◆◇●○▶◀▸※*\-·])?\s*[.)]?\s*[([<【]?\s*/;
+  /^(?:(?:[0-9]+(?:\s*[.)]|\s+)|[IVXivx]+\s*[.)]|[가-하]\s*[.)]|[①-⑮]|[■□◆◇●○▶◀▸※*\-·])\s*)?[([<【]?\s*/;
+const GRADE_YEAR_PREFIX_PATTERN =
+  /^(?:20\d{2}\s*학년도\s*)?(?:\d\s*학년\s*)?(?:\d\s*학기\s*)?/;
 
 const PII_REGEXES: Array<{ label: string; regex: RegExp }> = [
   { label: '주민등록번호', regex: /\b\d{6}-?[1-4]\d{6}\b/g },
@@ -87,12 +89,12 @@ function matchCanonicalSubjectCell(cell: string): string | null {
 
 function matchSubjectHeading(line: string): string | null {
   const trimmed = line.trim();
-  if (!trimmed || trimmed.length > 48) return null;
-  const body = trimmed.replace(HEADING_PREFIX_PATTERN, '');
+  if (!trimmed || trimmed.length > 60) return null;
+  const body = trimmed.replace(HEADING_PREFIX_PATTERN, '').replace(GRADE_YEAR_PREFIX_PATTERN, '').trim();
   for (const spec of SUBJECT_SPECS) {
     for (const alias of spec.aliases) {
       const esc = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`^${esc}(?:\\s|$|[\\])>】:\\-–—·/]|평가|계획|수행|교과|단원)`);
+      const re = new RegExp(`^${esc}(?:\\s|$|[\\])>】:\\-–—·/]|평가|계획|수행|교과|단원|교수)`);
       if (re.test(body)) {
         return spec.name;
       }
@@ -136,7 +138,16 @@ function subjectsMatch(candidate: string, target: string): boolean {
 
 function formatPlanLine(line: PlanLine): string {
   if (line.kind === 'row' && line.cells?.length) {
-    return line.cells.filter(Boolean).join(' | ');
+    // 뒤쪽 빈 열만 제거하고 앞/중간 병합 빈칸은 유지해 헤더 열 인덱스가 밀리지 않도록 보존
+    let lastNonEmpty = line.cells.length - 1;
+    while (lastNonEmpty >= 0 && !line.cells[lastNonEmpty]?.trim()) {
+      lastNonEmpty -= 1;
+    }
+    if (lastNonEmpty < 0) return '';
+    return line.cells
+      .slice(0, lastNonEmpty + 1)
+      .map((c) => c.trim())
+      .join(' | ');
   }
   return line.text;
 }
@@ -241,20 +252,7 @@ export function extractSubjectPlanSection(
     }
   }
 
-  if (matchedDataRows > 0) {
-    const joined = tableMatched.map(formatPlanLine).filter(Boolean).join('\n');
-    const { text, truncated } = truncatePlanText(joined);
-    return {
-      subject: target,
-      extractedText: text,
-      matchedLineCount: matchedDataRows,
-      totalLineCount,
-      method: 'table',
-      truncated,
-    };
-  }
-
-  // 2) 문서 제목/섹션 기반 발췌 (예: "[수학]", "2. 수학과 평가계획")
+  // 2) 문서 제목/섹션 기반 발췌 (예: "[수학]", "2. 수학과 평가계획", "2026학년도 3학년 영어과 교수학습 및 평가 계획")
   const sectionMatched: PlanLine[] = [];
   let activeSectionSubj: string | null = null;
   for (const line of lines) {
@@ -274,6 +272,40 @@ export function extractSubjectPlanSection(
     if (activeSectionSubj && subjectsMatch(activeSectionSubj, target)) {
       sectionMatched.push(line);
     }
+  }
+
+  // 요약 표(교과 열)와 과목별 세부 섹션(단원명·교수학습 내용 표)이 문서에 함께 있는 경우 모두 보존
+  if (matchedDataRows > 0 && sectionMatched.length > 0) {
+    const seenLines = new Set<string>();
+    const combined: string[] = [];
+    for (const ln of [...tableMatched, ...sectionMatched]) {
+      const formatted = formatPlanLine(ln);
+      if (!formatted || seenLines.has(formatted)) continue;
+      seenLines.add(formatted);
+      combined.push(formatted);
+    }
+    const { text, truncated } = truncatePlanText(combined.join('\n'));
+    return {
+      subject: target,
+      extractedText: text,
+      matchedLineCount: Math.max(matchedDataRows, combined.length),
+      totalLineCount,
+      method: 'table',
+      truncated,
+    };
+  }
+
+  if (matchedDataRows > 0) {
+    const joined = tableMatched.map(formatPlanLine).filter(Boolean).join('\n');
+    const { text, truncated } = truncatePlanText(joined);
+    return {
+      subject: target,
+      extractedText: text,
+      matchedLineCount: matchedDataRows,
+      totalLineCount,
+      method: 'table',
+      truncated,
+    };
   }
 
   if (sectionMatched.length > 0) {
@@ -318,21 +350,42 @@ export function extractSubjectPlanSection(
 }
 
 function stringifyExcelCell(val: unknown): string {
+  const flatten = (s: string) =>
+    s
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(' / ');
+
   if (val === null || val === undefined) return '';
   if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
-    return String(val).trim();
+    return flatten(String(val));
   }
   if (typeof val === 'object') {
     const obj = val as Record<string, unknown>;
     if (Array.isArray(obj.richText)) {
-      return obj.richText.map((r) => String((r as { text?: unknown }).text ?? '')).join('').trim();
+      return flatten(
+        obj.richText.map((r) => String((r as { text?: unknown }).text ?? '')).join(''),
+      );
     }
     if ('result' in obj && obj.result !== undefined && obj.result !== null) {
-      return String(obj.result).trim();
+      return flatten(String(obj.result));
     }
-    if ('text' in obj && typeof obj.text === 'string') return obj.text.trim();
+    if ('text' in obj && typeof obj.text === 'string') return flatten(obj.text);
   }
-  return String(val).trim();
+  return flatten(String(val));
+}
+
+function extractXmlCellText(tc: Element, isDocx: boolean, stripped: Set<string>): string {
+  const pTag = isDocx ? 'w:p' : 'hp:p';
+  const paragraphs = Array.from(tc.getElementsByTagName(pTag))
+    .map((p) => sanitizeText((p.textContent || '').replace(/\s+/g, ' '), stripped))
+    .filter(Boolean);
+  if (paragraphs.length > 0) {
+    return paragraphs.join(' / ');
+  }
+  return sanitizeText((tc.textContent || '').replace(/\s+/g, ' '), stripped);
 }
 
 function collectXmlLines(
@@ -353,7 +406,7 @@ function collectXmlLines(
         if (tr.tagName !== rowTag) continue;
         const cells = Array.from(tr.children)
           .filter((c) => c.tagName === cellTag)
-          .map((tc) => sanitizeText((tc.textContent || '').replace(/\s+/g, ' '), stripped));
+          .map((tc) => extractXmlCellText(tc, isDocx, stripped));
         if (cells.some(Boolean)) {
           out.push({ kind: 'row', text: cells.join(' | '), cells });
         }

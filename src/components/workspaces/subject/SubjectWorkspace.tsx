@@ -111,6 +111,7 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
           isGenerating={subjectAct.isGenerating}
           isParsingFile={subjectAct.isParsingFile}
           isParsingPlan={planAct.isParsingPlan}
+          enrichingItemId={subjectAct.enrichingItemId}
           onLevelModeChange={setLevelMode}
           onLevelNameChange={(id, val) => setLevelNames((prev) => ({ ...prev, [id]: val }))}
           onUpdateItem={(id, patch) =>
@@ -132,6 +133,7 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
           }
           onUploadFile={subjectAct.handleUploadEvalFile}
           onUploadPlanFile={planAct.handleUploadPlanFile}
+          onEnrichTopicWithAi={subjectAct.enrichCardTopicWithAi}
           onRandomPickChange={subjectAct.setRandomItemCount}
           onTransferNumbersChange={setTransferNumbers}
           onGenerate={subjectAct.generateSubject}
@@ -247,6 +249,8 @@ export function SubjectWorkspace({ config, toolsAct }: SubjectWorkspaceProps) {
             levelDef={subjectAct.levelDef}
             onChange={subjectAct.setUploadPreview}
             onApply={subjectAct.applyUploadPreview}
+            onRerunAiEnrich={subjectAct.rerunAiTopicEnrich}
+            onCancelAiEnrich={subjectAct.cancelAiTopicEnrich}
           />
         </Suspense>
       )}

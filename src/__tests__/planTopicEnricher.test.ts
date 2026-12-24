@@ -103,6 +103,21 @@ describe('planTopicEnricher (단원명 + 교수학습 내용 반영)', () => {
     expect(parsed?.items[0].topic).toContain('[교수·학습 내용] 그림과 동작 카드로');
   });
 
+  it('handles merged-cell column alignment and unit+teaching stacked in one cell', () => {
+    const planText = [
+      '교과 | 단원명 | 성취기준 | 평가 요소',
+      '국어 | 2. 문단의 짜임 / 중심 문장과 뒷받침 문장을 찾아 문단의 구조를 분석하고 짧은 설명글을 작성함 | [4국02-01] | 문단의 중심 내용 파악하기',
+      ' | 3. 자신의 의견을 나타내요 / 근거 자료를 모아 모둠 토의 후 주장하는 글을 완성하고 친구와 돌려 읽음 | [4국03-04] | 근거를 들어 주장하는 글 쓰기',
+    ].join('\n');
+
+    const blocks = extractPlanTeachingBlocks(planText);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].unitName).toBe('2. 문단의 짜임');
+    expect(blocks[0].teachingLearning).toContain('중심 문장과 뒷받침 문장을 찾아');
+    expect(blocks[1].unitName).toBe('3. 자신의 의견을 나타내요');
+    expect(blocks[1].teachingLearning).toContain('근거 자료를 모아 모둠 토의');
+  });
+
   it('leaves unrelated topic unchanged when no teaching block matches', () => {
     const blocks = extractPlanTeachingBlocks(
       '교과 | 단원명 | 교수학습 내용\n수학 | 1. 큰 수 | 억과 조의 자리값 이해하기',

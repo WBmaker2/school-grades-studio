@@ -19,6 +19,7 @@ interface SubjectSetupViewProps {
   isGenerating: boolean;
   isParsingFile: boolean;
   isParsingPlan: boolean;
+  enrichingItemId: string | null;
   onLevelModeChange: (mode: LevelMode) => void;
   onLevelNameChange: (id: string, value: string) => void;
   onUpdateItem: (id: string, patch: Partial<EvalItem>) => void;
@@ -26,6 +27,7 @@ interface SubjectSetupViewProps {
   onRemoveItem: (id: string) => void;
   onUploadFile: (file: File, itemId: string) => void;
   onUploadPlanFile: (file: File, itemId: string, currentSubject: string) => void;
+  onEnrichTopicWithAi: (itemId: string) => void;
   onRandomPickChange: (count: number) => void;
   onTransferNumbersChange: (val: string) => void;
   onGenerate: () => void;
@@ -43,6 +45,7 @@ export function SubjectSetupView({
   isGenerating,
   isParsingFile,
   isParsingPlan,
+  enrichingItemId,
   onLevelModeChange,
   onLevelNameChange,
   onUpdateItem,
@@ -50,6 +53,7 @@ export function SubjectSetupView({
   onRemoveItem,
   onUploadFile,
   onUploadPlanFile,
+  onEnrichTopicWithAi,
   onRandomPickChange,
   onTransferNumbersChange,
   onGenerate,
@@ -145,10 +149,12 @@ export function SubjectSetupView({
             levelDef={levelDef}
             isParsing={isParsingFile}
             isParsingPlan={isParsingPlan}
+            isEnrichingTopic={enrichingItemId === item.id}
             onChange={(patch) => onUpdateItem(item.id, patch)}
             onRemove={() => onRemoveItem(item.id)}
             onUploadFile={(file) => onUploadFile(file, item.id)}
             onUploadPlanFile={(file, subj) => onUploadPlanFile(file, item.id, subj)}
+            onEnrichTopicWithAi={() => onEnrichTopicWithAi(item.id)}
           />
         ))}
 
