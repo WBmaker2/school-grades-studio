@@ -62,7 +62,11 @@ export function SubjectSetupView({
           <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
             한 가지만 채워도
           </span>{' '}
-          수준별 맞춤 평어를 작성합니다. 12명을 넘으면 안전하게 나누어 생성합니다.
+          수준별 맞춤 평어를 작성합니다. 평가요소 1개당{' '}
+          <span className="text-indigo-600 dark:text-indigo-300 font-semibold">
+            정확히 1문장씩
+          </span>{' '}
+          중복 없이 생성합니다. (12명 초과 시 자동 분할)
         </p>
 
         {/* 평가 수준(3단계 / 4단계 / 5단계) 컨트롤 */}

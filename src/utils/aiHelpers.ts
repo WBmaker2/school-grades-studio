@@ -28,6 +28,75 @@ export function buildForbiddenOpeningHint(texts: string[], maxCount = 15): strin
 }
 
 /**
+ * [수준] 태그와 공백·문장부호를 제거해 완전 중복 문장 판별 키를 생성합니다.
+ */
+export function normalizeSentenceKey(raw: string): string {
+  return String(raw ?? '')
+    .replace(/^\[[^\]]*\]\s*/, '')
+    .replace(/[\s.,!?·"'‘’“”()[\]]+/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * 평가요소 1개당 반드시 1문장만 남기도록 보정합니다.
+ * (소수점 예: 3.14나 날짜 표기에서는 분리하지 않음)
+ */
+export function enforceSingleSentence(text: string): string {
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed) return '';
+
+  const parts = trimmed
+    .split(/(?<=[가-힣a-zA-Z0-9)][.!?])\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length <= 1) return trimmed;
+  // 첫 문장이 충분히 구체적(18자 이상)이면 첫 문장만 채택, 아니면 가장 긴 핵심 문장 채택
+  if (parts[0].length >= 18) return parts[0];
+  return parts.reduce((best, cur) => (cur.length > best.length ? cur : best), parts[0]);
+}
+
+/**
+ * 기존 문장 집합과 완전히 똑같은 문장을 제거하고, 새로 채택된 문장 목록을 반환합니다.
+ */
+export function dedupeExactSentences(
+  candidates: string[],
+  existingKeys: Set<string>,
+): string[] {
+  const accepted: string[] = [];
+  for (const raw of candidates) {
+    const cleaned = String(raw ?? '').trim();
+    if (!cleaned) continue;
+    const key = normalizeSentenceKey(cleaned);
+    if (!key || existingKeys.has(key)) continue;
+    existingKeys.add(key);
+    accepted.push(cleaned);
+  }
+  return accepted;
+}
+
+/**
+ * 이전 생성 문장 원문 중 최근 N개를 제시해 완전 복제/재탕을 차단하는 프롬프트 블록 생성
+ */
+export function buildForbiddenExactHint(texts: string[], maxCount = 12): string {
+  const seen = new Set<string>();
+  const uniq: string[] = [];
+  for (let i = texts.length - 1; i >= 0 && uniq.length < maxCount; i--) {
+    const clean = String(texts[i] ?? '')
+      .replace(/^\[[^\]]*\]\s*/, '')
+      .trim();
+    const key = normalizeSentenceKey(clean);
+    if (!clean || !key || seen.has(key)) continue;
+    seen.add(key);
+    uniq.push(clean);
+  }
+  if (uniq.length === 0) return '';
+  const bullets = uniq.reverse().map((s) => `- "${s}"`).join('\n');
+  return `\n[완전 중복 금지 — 이미 사용된 문장]\n${bullets}\n위 문장과 똑같거나 어순·조사만 바꾼 문장은 절대 생성하지 마세요.`;
+}
+
+/**
  * 제한 동시성 + 최소 시작 간격(RPM 한도 보호)을 지원하는 비동기 풀 실행기
  */
 export async function runWithConcurrency<T, R>(

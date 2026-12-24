@@ -60,7 +60,10 @@ export const LENGTH_PRESETS: Array<{
   },
 ];
 
-export function buildStyleInstruction(style?: WritingStyleConfig): string {
+export function buildStyleInstruction(
+  style?: WritingStyleConfig,
+  options?: { singleSentencePerItem?: boolean },
+): string {
   if (!style) return '';
   const tone = TONE_PRESETS.find((t) => t.id === style.tone) || TONE_PRESETS[0];
   const length = LENGTH_PRESETS.find((l) => l.id === style.length) || LENGTH_PRESETS[1];
@@ -68,7 +71,9 @@ export function buildStyleInstruction(style?: WritingStyleConfig): string {
   const lines = [
     '\n[교사 맞춤 문체 및 분량 지침]',
     `- 문체 스타일(${tone.label}): ${tone.instruction}`,
-    `- 권장 분량(${length.label}): ${length.instruction}`,
+    options?.singleSentencePerItem
+      ? '- 분량 규칙(교과평가): 각 평가요소 항목마다 반드시 마침표(.)로 끝나는 **정확히 1문장**으로만 작성하세요. 두 문장 이상으로 나누지 마세요.'
+      : `- 권장 분량(${length.label}): ${length.instruction}`,
   ];
 
   const ex = style.exampleText?.trim();

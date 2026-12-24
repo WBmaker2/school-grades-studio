@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildForbiddenExactHint,
   buildForbiddenOpeningHint,
+  dedupeExactSentences,
+  enforceSingleSentence,
   extractForbiddenOpenings,
+  normalizeSentenceKey,
   runWithConcurrency,
 } from '../utils/aiHelpers';
+import { buildStyleInstruction, DEFAULT_WRITING_STYLE } from '../data/stylePresets';
 
 describe('AI batch helpers (forbidden openings & concurrency pool)', () => {
   it('extracts unique 3-word openings and builds prompt hint block', () => {
@@ -35,5 +40,47 @@ describe('AI batch helpers (forbidden openings & concurrency pool)', () => {
 
     expect(maxActive).toBeLessThanOrEqual(2);
     expect(res.map((r) => r.value)).toEqual([10, 20, 30, 40, 50]);
+  });
+
+  it('enforces exactly 1 sentence per evaluation item without splitting decimal numbers', () => {
+    expect(
+      enforceSingleSentence(
+        '분수의 덧셈 원리를 정확히 이해하고 계산함. 모둠 활동에서도 적극적으로 협력함.',
+      ),
+    ).toBe('분수의 덧셈 원리를 정확히 이해하고 계산함.');
+
+    expect(enforceSingleSentence('길이를 3.14 미터로 정확히 측정하여 정리함.')).toBe(
+      '길이를 3.14 미터로 정확히 측정하여 정리함.',
+    );
+
+    const style = buildStyleInstruction(
+      { ...DEFAULT_WRITING_STYLE, length: 'detailed' },
+      { singleSentencePerItem: true },
+    );
+    expect(style).toContain('정확히 1문장');
+    expect(style).not.toContain('3~4문장');
+  });
+
+  it('deduplicates exact duplicate sentences ignoring tags, whitespace, and punctuation', () => {
+    const existing = new Set<string>([
+      normalizeSentenceKey('[상] 근거를 들어 자신의 의견을 명확히 말함.'),
+    ]);
+    const accepted = dedupeExactSentences(
+      [
+        '[상] 근거를 들어 자신의 의견을 명확히 말함',
+        '[중] 친구의 발표를 경청하며 핵심 내용을 파악함.',
+        '[중] 친구의 발표를 경청하며 핵심 내용을 파악함!',
+        '[하] 도움 자료를 활용해 기본 표현을 따라 말함.',
+      ],
+      existing,
+    );
+    expect(accepted).toEqual([
+      '[중] 친구의 발표를 경청하며 핵심 내용을 파악함.',
+      '[하] 도움 자료를 활용해 기본 표현을 따라 말함.',
+    ]);
+
+    const hint = buildForbiddenExactHint(['[상] 근거를 들어 말함.']);
+    expect(hint).toContain('완전 중복 금지');
+    expect(hint).toContain('근거를 들어 말함.');
   });
 });
