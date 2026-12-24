@@ -1,4 +1,4 @@
-import { FileText, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, FileText, ShieldCheck, Sparkles } from 'lucide-react';
 import type { PerformancePlanPreviewState } from '../../../hooks/usePerformancePlanUpload';
 import { ModalDialog } from '../../common/ModalDialog';
 
@@ -97,28 +97,42 @@ export function PerformancePlanModal({
           </div>
         </div>
 
-        <div className="surface-subtle border rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
-            <Sparkles size={14} className="text-teal-600 dark:text-teal-400" />
-            <span>
+        <div className="surface-subtle border rounded-xl p-3 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
+              <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 tabular-nums">
+                전체 계획표 ({doc.detectedSubjects.length}개 과목 · {extract.totalLineCount}줄)
+              </span>
+              <ArrowRight size={13} className="text-slate-400 flex-shrink-0" />
               {extract.matchedLineCount > 0 ? (
                 <>
-                  전체 {extract.totalLineCount}줄 중{' '}
-                  <strong className="text-teal-700 dark:text-teal-300">
-                    {selectedSubject} {extract.matchedLineCount}줄
-                  </strong>{' '}
-                  발췌
+                  <span className="px-2 py-0.5 rounded-lg bg-teal-600 text-white tabular-nums">
+                    {selectedSubject}만 자동 발췌 ({extract.matchedLineCount}줄)
+                  </span>
+                  <ArrowRight size={13} className="text-slate-400 flex-shrink-0" />
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800">
+                    <Sparkles size={12} />
+                    <span>AI 참고자료로 전달</span>
+                  </span>
                 </>
               ) : (
                 <span className="text-amber-600 dark:text-amber-400">
-                  {selectedSubject} 관련 내용을 자동 분리하지 못했습니다. 다른 과목을 선택하거나 직접 붙여넣으세요.
+                  {selectedSubject} 관련 내용을 자동 분리하지 못했습니다.
                 </span>
               )}
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {METHOD_LABELS[extract.method]}
             </span>
           </div>
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            {METHOD_LABELS[extract.method]}
-          </span>
+          <p className="text-[11px] font-semibold text-teal-700 dark:text-teal-300 flex items-center gap-1">
+            <ShieldCheck size={13} className="flex-shrink-0" />
+            <span>
+              {extract.matchedLineCount > 0
+                ? '브라우저에서 현재 과목만 먼저 분리하므로 다른 과목 내용은 AI로 전송되지 않습니다.'
+                : '위에서 다른 과목을 선택하거나 아래 입력창에 해당 과목 내용만 붙여넣어 주세요.'}
+            </span>
+          </p>
         </div>
 
         <div className="space-y-1.5">

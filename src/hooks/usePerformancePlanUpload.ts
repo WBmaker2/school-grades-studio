@@ -84,6 +84,13 @@ export function usePerformancePlanUpload() {
               subject: planPreview.selectedSubject || it.subject,
               performancePlanContext: trimmed,
               performancePlanFileName: planPreview.doc.fileName,
+              performancePlanMeta: {
+                matchedLineCount:
+                  planPreview.extract.matchedLineCount ||
+                  trimmed.split('\n').filter(Boolean).length,
+                totalLineCount: planPreview.extract.totalLineCount,
+                detectedSubjectCount: planPreview.doc.detectedSubjects.length,
+              },
             }
           : it,
       ),

@@ -98,3 +98,24 @@
 ## 추후 확장 아이디어 (범위 외)
 
 - 현재 `종합일람표` 파서(`src/utils/summaryParser/xlsExtractor.ts`)가 지원하는 HTML/XML 기반 `.xls` 자동 파싱을 교과평가 업로더에도 연결하면, NEIS `.xls` 중 일부 형식은 Excel 재저장 없이 바로 읽을 수 있습니다.
+
+---
+
+## 추가 구현: 수행평가 계획 과목별 자동 발췌 안내 UX (1·2·4번)
+
+### 목표
+사용자가 전체 학년·전 과목이 담긴 **수행평가 계획 파일**을 따로 편집해 자르지 않고 그대로 업로드해도, 브라우저 안에서 **현재 과목 내용만 자동 발췌해 AI에 전달(다른 과목은 미전송)**한다는 점을 업로드 전·중·후 세 시점에 명확히 안내합니다.
+
+### 구현 항목
+
+| 번호 | 시점 | 안내 방식 | 대상 파일 |
+| --- | --- | --- | --- |
+| **1** | **업로드 전** | `EvalItemCard` 업로드 버튼 아래에 동적 1줄 안심 안내 추가 (`전체 계획표를 그대로 올려도 '{현재 과목}' 내용만 자동 발췌해 AI에 전달`) | `src/components/workspaces/subject/EvalItemCard.tsx` |
+| **2** | **업로드 직후** | `PerformancePlanModal`에 `전체 계획표(감지 N개 과목 · M줄)` → **`{과목}만 자동 발췌(K줄)`** → `AI 참고자료로 전달` 1줄 흐름 바 및 `다른 과목 내용은 AI로 전송되지 않습니다` 안내 표시 | `src/components/workspaces/subject/PerformancePlanModal.tsx` |
+| **4** | **적용 후** | `EvalItem.performancePlanMeta`에 발췌 메타데이터(`matchedLineCount`, `totalLineCount`, `detectedSubjectCount`)를 저장하고, 카드 내 참고자료 박스에 **`다른 과목 제외됨 · 발췌 N줄`** 배지 표시 | `src/types/domain.ts`, `src/hooks/usePerformancePlanUpload.ts`, `src/components/workspaces/subject/EvalItemCard.tsx` |
+
+### 설계 유의사항
+- 별도의 사전 온보딩 모달(3번)은 `NEIS` 업로드 가이드와 중복되어 피로도가 높아지므로 의도적으로 제외하고, **1줄 안내 + 확인 모달 + 카드 배지** 조합을 사용합니다.
+- 실제 동작과 일치하도록 *"AI가 전체 파일을 읽는다"*가 아닌 ***"브라우저에서 현재 과목만 발췌해 전달하고 다른 과목은 미전송"***으로 정확히 표기합니다.
+- `performancePlanMeta`는 선택적(optional) 필드로 두어 기존 저장 스냅샷·프로젝트 슬롯과 100% 하위 호환됩니다.
+

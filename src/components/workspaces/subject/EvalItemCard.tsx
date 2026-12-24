@@ -166,13 +166,25 @@ export function EvalItemCard({
           </div>
         </div>
 
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed sm:text-right">
-          <span className="font-semibold text-slate-600 dark:text-slate-300">
-            .xlsx·.csv·.hwpx·.docx
-          </span>{' '}
-          지원 (.xls는 변환 안내) · 현재 인식 기준:{' '}
-          <span className="font-bold text-indigo-700 dark:text-indigo-300">{levelLabelsText}</span>
-        </p>
+        <div className="space-y-0.5 sm:text-right text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          <p>
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              NEIS 평가표:
+            </span>{' '}
+            .xlsx·.csv·.hwpx·.docx 지원 (.xls는 변환 안내) · 현재 인식 기준:{' '}
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">{levelLabelsText}</span>
+          </p>
+          <p>
+            <span className="font-semibold text-teal-700 dark:text-teal-300">
+              수행평가 계획:
+            </span>{' '}
+            전체 계획표를 그대로 올려도{' '}
+            <span className="font-bold text-teal-700 dark:text-teal-300">
+              ‘{currentSubject}’ 내용만 자동 발췌
+            </span>
+            해 AI에 전달 (다른 과목 미전송)
+          </p>
+        </div>
       </div>
 
       <div className="space-y-2.5">
@@ -226,11 +238,27 @@ export function EvalItemCard({
       {item.performancePlanContext?.trim() && (
         <div className="rounded-xl border border-teal-200/80 dark:border-teal-800/80 bg-teal-50/60 dark:bg-teal-950/35 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 min-w-0">
               <FileText size={13} className="flex-shrink-0 text-teal-600 dark:text-teal-400" />
               <span className="truncate">
                 AI 참고자료 · 수행평가 계획 ({item.subject || currentSubject})
                 {item.performancePlanFileName ? ` · ${item.performancePlanFileName}` : ''}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/70 text-[10px] font-bold text-teal-800 dark:text-teal-200 flex-shrink-0 tabular-nums">
+                {(() => {
+                  const lineCount =
+                    item.performancePlanMeta?.matchedLineCount ??
+                    item.performancePlanContext.trim().split('\n').filter(Boolean).length;
+                  const filteredOtherSubjects = Boolean(
+                    item.performancePlanMeta &&
+                      (item.performancePlanMeta.detectedSubjectCount > 1 ||
+                        item.performancePlanMeta.matchedLineCount <
+                          item.performancePlanMeta.totalLineCount),
+                  );
+                  return filteredOtherSubjects
+                    ? `다른 과목 제외됨 · 발췌 ${lineCount}줄`
+                    : `발췌 ${lineCount}줄`;
+                })()}
               </span>
               <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 flex-shrink-0 tabular-nums">
                 {item.performancePlanContext.trim().length.toLocaleString()}자
@@ -250,6 +278,7 @@ export function EvalItemCard({
                   onChange({
                     performancePlanContext: '',
                     performancePlanFileName: '',
+                    performancePlanMeta: undefined,
                   })
                 }
                 className="p-0.5 rounded text-slate-400 hover:text-rose-600 cursor-pointer"

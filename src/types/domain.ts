@@ -70,6 +70,12 @@ export interface EvalItem {
   performancePlanContext?: string;
   /** 참고자료로 불러온 수행평가 계획 원본 파일명 */
   performancePlanFileName?: string;
+  /** 수행평가 계획 자동 발췌 요약 메타데이터 */
+  performancePlanMeta?: {
+    matchedLineCount: number;
+    totalLineCount: number;
+    detectedSubjectCount: number;
+  };
   counts: Record<string, number>;
   specificPositions: Record<string, string>;
 }
