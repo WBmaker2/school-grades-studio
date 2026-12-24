@@ -7,6 +7,7 @@ import {
   matchHeaderToStandards,
   STANDARD_CODE_GLOBAL,
 } from './planStandardMatcher';
+import { buildEnrichedTopicFromPlan, extractPlanTeachingBlocks } from './planTopicEnricher';
 import { normalizeCell } from './text';
 
 export interface NeisSubjectParseResult {
@@ -220,6 +221,7 @@ export function parseNeisSubjectBlockTables(
 
   // 평가요소별 그룹핑 (같은 학생의 중복 행 방지)
   const planEntries = extractPlanStandardEntries(planContext, curriculum);
+  const teachingBlocks = extractPlanTeachingBlocks(planContext);
   interface GroupedItem {
     domain: string;
     topic: string;
@@ -307,19 +309,27 @@ export function parseNeisSubjectBlockTables(
       standardSource = matched.source;
     }
 
+    const enrichedTopic = buildEnrichedTopicFromPlan({
+      baseTopic: g.topic,
+      domain: g.domain,
+      standardText,
+      blocks: teachingBlocks,
+    });
+
     const label = g.domain ? `[${g.domain}] ${g.topic}` : g.topic;
     if (standardText) {
       for (const ln of standardText.split('\n')) {
         if (ln.trim()) allStandards.push(ln.trim());
       }
     }
-    allTopics.push(g.topic);
+    allTopics.push(enrichedTopic.topic);
 
     items.push({
       label,
       standard: standardText,
       standardSource,
-      topic: g.topic,
+      topic: enrichedTopic.topic,
+      topicEnrichedFromPlan: enrichedTopic.enriched,
       counts,
       positions,
     });

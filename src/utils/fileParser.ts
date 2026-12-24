@@ -6,6 +6,7 @@ import {
   matchHeaderToStandards,
   STANDARD_CODE_GLOBAL,
 } from './planStandardMatcher';
+import { buildEnrichedTopicFromPlan, extractPlanTeachingBlocks } from './planTopicEnricher';
 import { normalizeCell } from './text';
 
 export type TableMatrix = string[][];
@@ -394,6 +395,7 @@ export function extractEvalItems(
   planContext?: string,
 ): MultiItemPreview[] {
   const planEntries = extractPlanStandardEntries(planContext, curriculum);
+  const teachingBlocks = extractPlanTeachingBlocks(planContext);
   const items: MultiItemPreview[] = [];
   for (const table of tables) {
     const noCol = findStudentNoCol(table);
@@ -404,14 +406,21 @@ export function extractEvalItems(
       if (!stats) continue;
       const queryText = stats.headerContext || stats.label;
       const matched = matchHeaderToStandards(queryText, planEntries, curriculum);
-      const cleanedTopic = stats.label
-        .replace(/\[?[246][가-힣]{1,2}\d{2}-\d{2}(?:-\d{2})?\]?/g, '')
-        .trim();
+      const cleanedTopic =
+        stats.label
+          .replace(/\[?[246][가-힣]{1,2}\d{2}-\d{2}(?:-\d{2})?\]?/g, '')
+          .trim() || stats.label;
+      const enriched = buildEnrichedTopicFromPlan({
+        baseTopic: cleanedTopic,
+        standardText: matched.standard,
+        blocks: teachingBlocks,
+      });
       items.push({
         label: stats.label,
         standard: matched.standard,
         standardSource: matched.source,
-        topic: cleanedTopic || stats.label,
+        topic: enriched.topic,
+        topicEnrichedFromPlan: enriched.enriched,
         counts: stats.counts,
         positions: stats.positions,
       });

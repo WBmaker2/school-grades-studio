@@ -48,21 +48,9 @@ const SUBJECT_SPECS: readonly SubjectSpec[] = [
   { name: '통합교과', aliases: ['통합교과', '바슬즐'], codeChars: ['바', '슬', '즐'] },
 ];
 
-const CODE_CHAR_TO_SUBJECT = new Map<string, string>([
-  ['국', '국어'],
-  ['도', '도덕'],
-  ['사', '사회'],
-  ['수', '수학'],
-  ['과', '과학'],
-  ['실', '실과'],
-  ['체', '체육'],
-  ['음', '음악'],
-  ['미', '미술'],
-  ['영', '영어'],
-  ['바', '바른생활'],
-  ['슬', '슬기로운생활'],
-  ['즐', '즐거운생활'],
-]);
+const CODE_CHAR_TO_SUBJECT = new Map<string, string>(
+  SUBJECT_SPECS.filter((s) => s.codeChars.length === 1).map((s) => [s.codeChars[0], s.name]),
+);
 
 const STANDARD_CODE_GLOBAL = /[246]([국도사수과실체음미영바슬즐])\d{2}-\d{2}/g;
 const HEADING_PREFIX_PATTERN =
@@ -197,11 +185,14 @@ export function extractSubjectPlanSection(
   const target = targetSubject.trim() || '국어';
   const totalLineCount = lines.length;
 
-  // 1) 표(행) 기반 과목 열 필터링 (병합 셀 빈칸 carry-forward 지원)
+  // 1) 표(행) 기반 과목 열 필터링 (병합 셀 빈칸 carry-forward + 열 헤더 보존)
   const tableMatched: PlanLine[] = [];
   let currentSubjCol = 0;
   let currentRowSubj: string | null = null;
   let sawTableSubjColumn = false;
+  let lastHeaderLine: PlanLine | null = null;
+  let headerIncluded = false;
+  let matchedDataRows = 0;
 
   for (const line of lines) {
     if (line.kind !== 'row' || !line.cells?.length) {
@@ -213,6 +204,8 @@ export function extractSubjectPlanSection(
       currentSubjCol = headerCol;
       sawTableSubjColumn = true;
       currentRowSubj = null;
+      lastHeaderLine = line;
+      headerIncluded = false;
       continue;
     }
     const directCell = line.cells[currentSubjCol] ?? '';
@@ -239,17 +232,22 @@ export function extractSubjectPlanSection(
     }
 
     if (currentRowSubj && subjectsMatch(currentRowSubj, target)) {
+      if (!headerIncluded && lastHeaderLine) {
+        tableMatched.push(lastHeaderLine);
+        headerIncluded = true;
+      }
       tableMatched.push(line);
+      matchedDataRows += 1;
     }
   }
 
-  if (tableMatched.length > 0) {
+  if (matchedDataRows > 0) {
     const joined = tableMatched.map(formatPlanLine).filter(Boolean).join('\n');
     const { text, truncated } = truncatePlanText(joined);
     return {
       subject: target,
       extractedText: text,
-      matchedLineCount: tableMatched.length,
+      matchedLineCount: matchedDataRows,
       totalLineCount,
       method: 'table',
       truncated,

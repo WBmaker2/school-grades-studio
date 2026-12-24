@@ -105,6 +105,7 @@ export interface MultiItemPreview {
   standard: string;
   standardSource?: StandardMatchSource;
   topic: string;
+  topicEnrichedFromPlan?: boolean;
   counts: Record<string, number>;
   positions: Record<string, string>;
 }

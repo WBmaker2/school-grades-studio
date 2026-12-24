@@ -80,13 +80,18 @@ export function UploadPreviewModal({
           </div>
         )}
 
-        {preview.usedPlanAssist && (preview.planStandardCount ?? 0) > 0 && (
+        {preview.usedPlanAssist &&
+          ((preview.planStandardCount ?? 0) > 0 ||
+            preview.multiItems?.some((it) => it.topicEnrichedFromPlan)) && (
           <div className="bg-teal-50 dark:bg-teal-950/45 border border-teal-200 dark:border-teal-800 rounded-xl p-3 text-xs font-semibold text-teal-800 dark:text-teal-200 flex items-start gap-2">
             <Sparkles size={15} className="mt-0.5 flex-shrink-0 text-teal-600 dark:text-teal-400" />
             <span>
-              미리 올린 수행평가 계획의 성취기준{' '}
-              <strong>{preview.planStandardCount}개</strong>를 도움자료로 활용해 NEIS 평가표 열의
-              성취기준을 보완 매칭했습니다. (아래에서 직접 수정할 수 있습니다)
+              미리 올린 수행평가 계획
+              {(preview.planStandardCount ?? 0) > 0
+                ? `(성취기준 ${preview.planStandardCount}개)`
+                : ''}
+              을 참고해 NEIS 평가표의{' '}
+              <strong>성취기준 매칭과 단원·교수학습 내용</strong>을 보강했습니다. (아래에서 직접 수정할 수 있습니다)
             </span>
           </div>
         )}
@@ -141,19 +146,33 @@ export function UploadPreviewModal({
                     placeholder="자동 매칭된 성취기준이 없다면 직접 입력하거나 수행평가 계획을 먼저 업로드하세요."
                   />
                 </div>
-                <textarea
-                  value={it.topic}
-                  onChange={(e) =>
-                    onChange({
-                      ...preview,
-                      multiItems: preview.multiItems!.map((x, j) =>
-                        j === i ? { ...x, topic: e.target.value } : x,
-                      ),
-                    })
-                  }
-                  className="surface-input w-full h-14 p-2.5 border rounded-xl text-xs leading-relaxed"
-                  placeholder="평가요소(평가 내용)"
-                />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      평가 과제 · 수업 관찰 내용
+                    </span>
+                    {it.topicEnrichedFromPlan && (
+                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800">
+                        수행평가 계획 교수학습 내용 반영
+                      </span>
+                    )}
+                  </div>
+                  <textarea
+                    value={it.topic}
+                    onChange={(e) =>
+                      onChange({
+                        ...preview,
+                        multiItems: preview.multiItems!.map((x, j) =>
+                          j === i ? { ...x, topic: e.target.value } : x,
+                        ),
+                      })
+                    }
+                    className={`surface-input w-full p-2.5 border rounded-xl text-xs leading-relaxed ${
+                      it.topicEnrichedFromPlan ? 'h-24' : 'h-14'
+                    }`}
+                    placeholder="평가요소(평가 내용)"
+                  />
+                </div>
                 <div
                   className={`grid grid-cols-2 ${
                     levelDef.ids.length === 5
