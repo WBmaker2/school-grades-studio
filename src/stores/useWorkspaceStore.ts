@@ -38,6 +38,7 @@ import {
   type StorageUsageSummary,
 } from '../utils/storageDb';
 import { broadcastTabSync } from '../utils/tabSync';
+import { useUiStore } from './useUiStore';
 import {
   fieldsToSnapshot,
   snapshotToFields,
@@ -106,6 +107,29 @@ interface WorkspaceStoreState extends WorkspaceFields {
 const syncInitial = loadInitialSyncStore();
 const syncActiveSlot =
   syncInitial.slots.find((s) => s.id === syncInitial.activeSlotId) || syncInitial.slots[0];
+const syncInitialFields = snapshotToFields(syncActiveSlot.snapshot);
+
+export function hasGeneratedSubjectComments(
+  fields: Pick<WorkspaceFields, 'subjectResults' | 'tempSubjectResults'>,
+): boolean {
+  return (
+    fields.subjectResults.some((item) => !item.isBlank && item.text.trim().length > 0) ||
+    fields.tempSubjectResults.some((item) => !item.isBlank && item.text.trim().length > 0)
+  );
+}
+
+function syncSubjectSubStepForFields(
+  fields: Pick<WorkspaceFields, 'subjectResults' | 'tempSubjectResults'>,
+) {
+  const nextSubjectStep = hasGeneratedSubjectComments(fields) ? 'result' : 'setup';
+  useUiStore
+    .getState()
+    .setSubStep((prev) =>
+      prev.subject === nextSubjectStep ? prev : { ...prev, subject: nextSubjectStep },
+    );
+}
+
+syncSubjectSubStepForFields(syncInitialFields);
 
 function syncCurrentSlotInStore(state: WorkspaceStoreState): ProjectStoreV3 {
   const snap = fieldsToSnapshot(state);
@@ -146,7 +170,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
   };
 
   return {
-    ...snapshotToFields(syncActiveSlot.snapshot),
+    ...syncInitialFields,
     store: syncInitial,
     backend: 'indexeddb',
     isHydrated: false,
@@ -155,17 +179,22 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
     storageUsage: null,
 
     hydrateFromDb: async () => {
+      const prevState = get();
       const { store, backend } = await loadProjectStoreAsync();
       const active = store.slots.find((s) => s.id === store.activeSlotId) || store.slots[0];
       const usage = await getStorageUsageSummary(store, backend);
+      const nextFields = snapshotToFields(active.snapshot);
       set({
-        ...snapshotToFields(active.snapshot),
+        ...nextFields,
         store,
         backend,
         isHydrated: true,
         lastSavedAt: active.snapshot?.savedAt ? '복원됨' : '',
         storageUsage: usage,
       });
+      if (!prevState.isHydrated || prevState.store.activeSlotId !== store.activeSlotId) {
+        syncSubjectSubStepForFields(nextFields);
+      }
     },
 
     refreshStorageUsage: async () => {
@@ -243,11 +272,13 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
       const synced = syncCurrentSlotInStore(state);
       const target = synced.slots.find((s) => s.id === id);
       if (!target) return;
+      const nextFields = snapshotToFields(target.snapshot, state.gradeLevel);
       const nextStore: ProjectStoreV3 = { ...synced, activeSlotId: id };
       set({
-        ...snapshotToFields(target.snapshot, state.gradeLevel),
+        ...nextFields,
         store: nextStore,
       });
+      syncSubjectSubStepForFields(nextFields);
       void saveProjectStoreAsync(nextStore);
     },
 
@@ -286,10 +317,12 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
           { id: newId, name, updatedAt: new Date().toISOString(), snapshot: newSnap },
         ],
       };
+      const nextFields = snapshotToFields(newSnap, presetSnapshot ? undefined : state.gradeLevel);
       set({
-        ...snapshotToFields(newSnap, presetSnapshot ? undefined : state.gradeLevel),
+        ...nextFields,
         store: nextStore,
       });
+      syncSubjectSubStepForFields(nextFields);
       void saveProjectStoreAsync(nextStore);
     },
 
@@ -323,7 +356,9 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
           },
         ],
       };
-      set({ ...snapshotToFields(copySnap, state.gradeLevel), store: nextStore });
+      const nextFields = snapshotToFields(copySnap, state.gradeLevel);
+      set({ ...nextFields, store: nextStore });
+      syncSubjectSubStepForFields(nextFields);
       void saveProjectStoreAsync(nextStore);
     },
 
@@ -339,7 +374,9 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
         slots: remaining,
       };
       if (switching) {
-        set({ ...snapshotToFields(remaining[0].snapshot, state.gradeLevel), store: nextStore });
+        const nextFields = snapshotToFields(remaining[0].snapshot, state.gradeLevel);
+        set({ ...nextFields, store: nextStore });
+        syncSubjectSubStepForFields(nextFields);
       } else {
         set({ store: nextStore });
       }
@@ -405,14 +442,18 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
       if (parsed.kind === 'all-slots') {
         const active =
           parsed.store.slots.find((s) => s.id === parsed.store.activeSlotId) || parsed.store.slots[0];
+        const nextFields = snapshotToFields(active.snapshot);
         set({
-          ...snapshotToFields(active.snapshot),
+          ...nextFields,
           store: parsed.store,
         });
+        syncSubjectSubStepForFields(nextFields);
         await saveProjectStoreAsync(parsed.store);
         return 'all-slots';
       }
-      set({ ...snapshotToFields(parsed.snapshot) });
+      const nextFields = snapshotToFields(parsed.snapshot);
+      set({ ...nextFields });
+      syncSubjectSubStepForFields(nextFields);
       schedulePersist();
       return 'single';
     },
@@ -421,20 +462,20 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => {
       clearWorkspaceSnapshot();
       const state = get();
       const savedPref = loadSavedLevelPreference();
-      set({
-        ...snapshotToFields(
-          {
-            gradeLevel: state.gradeLevel,
-            selectedModel: state.selectedModel,
-            writingStyle: state.writingStyle,
-            levelMode: savedPref?.mode ?? state.levelMode,
-            levelNames: savedPref?.names
-              ? { ...createDefaultLevelNames(), ...savedPref.names }
-              : state.levelNames,
-          },
-          state.gradeLevel,
-        ),
-      });
+      const nextFields = snapshotToFields(
+        {
+          gradeLevel: state.gradeLevel,
+          selectedModel: state.selectedModel,
+          writingStyle: state.writingStyle,
+          levelMode: savedPref?.mode ?? state.levelMode,
+          levelNames: savedPref?.names
+            ? { ...createDefaultLevelNames(), ...savedPref.names }
+            : state.levelNames,
+        },
+        state.gradeLevel,
+      );
+      set({ ...nextFields });
+      syncSubjectSubStepForFields(nextFields);
       schedulePersist();
     },
   };
