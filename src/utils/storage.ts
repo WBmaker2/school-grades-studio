@@ -2,6 +2,7 @@ import {
   API_KEY_MODE_STORAGE_KEY,
   API_KEY_STORAGE_KEY,
   FAVORITE_STANDARDS_KEY,
+  LEGACY_API_KEY_MODE_STORAGE_KEY,
   PROJECTS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../data/models';
@@ -154,19 +155,25 @@ export async function parseBackupFile(file: File): Promise<ParsedBackupResult> {
 export function loadApiKeyStorageMode(): ApiKeyStorageMode {
   try {
     const mode = localStorage.getItem(API_KEY_MODE_STORAGE_KEY);
-    return mode === 'session' ? 'session' : 'local';
+    if (mode === 'tab' || mode === 'session' || mode === 'local') return mode;
+    // 예전 'local'은 직접 고른 값이 아니라 기본값이었으므로 공용 PC 보안 모드만 이어받는다.
+    return localStorage.getItem(LEGACY_API_KEY_MODE_STORAGE_KEY) === 'session' ? 'session' : 'tab';
   } catch {
-    return 'local';
+    return 'tab';
   }
 }
 
 export function loadSavedApiKey(): string {
   try {
-    const mode = loadApiKeyStorageMode();
-    if (mode === 'session') {
-      return (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(API_KEY_STORAGE_KEY) : null) || '';
+    const localKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+    if (loadApiKeyStorageMode() === 'local') return localKey;
+    const sessionKey = sessionStorage.getItem(API_KEY_STORAGE_KEY) || '';
+    if (localKey) {
+      // 예전 기본값으로 계속 남아 있던 키는 현재 창으로 옮기고 지운다.
+      if (!sessionKey) sessionStorage.setItem(API_KEY_STORAGE_KEY, localKey);
+      localStorage.removeItem(API_KEY_STORAGE_KEY);
     }
-    return localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+    return sessionKey || localKey;
   } catch {
     return '';
   }
@@ -176,7 +183,7 @@ export function persistApiKey(key: string, mode: ApiKeyStorageMode = loadApiKeyS
   try {
     const trimmed = key.trim();
     localStorage.setItem(API_KEY_MODE_STORAGE_KEY, mode);
-    if (mode === 'session') {
+    if (mode !== 'local') {
       localStorage.removeItem(API_KEY_STORAGE_KEY);
       if (typeof sessionStorage !== 'undefined') {
         if (trimmed) sessionStorage.setItem(API_KEY_STORAGE_KEY, trimmed);

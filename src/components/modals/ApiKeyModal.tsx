@@ -22,6 +22,24 @@ import type { ApiKeyStorageMode } from '../../types/domain';
 import type { ApiTestStatus } from '../../types/neis';
 import { ModalDialog } from '../common/ModalDialog';
 
+const STORAGE_MODE_OPTIONS: { mode: ApiKeyStorageMode; label: string; description: string }[] = [
+  {
+    mode: 'tab',
+    label: '이 창에서만 사용 (기본)',
+    description: '창을 닫으면 API 키가 자동으로 지워집니다. 검수 임시저장은 유지됩니다.',
+  },
+  {
+    mode: 'session',
+    label: '공용 PC 보안 모드',
+    description: '창을 닫으면 API 키가 지워지고, 검수 임시저장본도 이 PC에 남기지 않습니다.',
+  },
+  {
+    mode: 'local',
+    label: '이 브라우저에 계속 저장',
+    description: '다시 입력하지 않아도 됩니다. 혼자 쓰는 PC에서만 선택하세요.',
+  },
+];
+
 interface ApiKeyModalProps {
   open: boolean;
   onClose: () => void;
@@ -135,7 +153,7 @@ export function ApiKeyModal({
           </ol>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-1 border-t border-indigo-200/60 dark:border-indigo-800/60">
             <ShieldCheck size={14} className="text-indigo-600 dark:text-indigo-400 flex-shrink-0" />
-            <span>API 키는 외부 서버에 저장되지 않으며 현재 브라우저에만 보관됩니다.</span>
+            <span>API 키는 외부 서버에 저장되지 않으며 기본으로 창을 닫으면 지워집니다.</span>
           </p>
         </div>
 
@@ -264,23 +282,32 @@ export function ApiKeyModal({
             </button>
           </div>
 
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={modeDraft === 'session'}
-              onChange={(e) => setModeDraft(e.target.checked ? 'session' : 'local')}
-              className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
-            />
-            <span className="text-xs leading-relaxed">
-              <strong className="text-slate-800 dark:text-slate-100 inline-flex items-center gap-1">
-                <Lock size={12} className="text-indigo-500" />
-                공용 PC 보안 모드 (브라우저를 닫으면 API 키 자동 삭제)
-              </strong>
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                교무실·컴퓨터실 등 공용 PC에서는 이 옵션을 켜두면 탭/브라우저 종료 시 API 키가 남지 않습니다.
-              </span>
-            </span>
-          </label>
+          <fieldset className="space-y-2">
+            <legend className="flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <Lock size={12} className="text-indigo-500" />
+              API 키 저장 방식
+            </legend>
+            {STORAGE_MODE_OPTIONS.map((option) => (
+              <label
+                key={option.mode}
+                className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 cursor-pointer"
+              >
+                <input
+                  type="radio"
+                  name="api-key-storage-mode"
+                  checked={modeDraft === option.mode}
+                  onChange={() => setModeDraft(option.mode)}
+                  className="mt-0.5 accent-indigo-600 cursor-pointer"
+                />
+                <span className="text-xs leading-relaxed">
+                  <strong className="text-slate-800 dark:text-slate-100">{option.label}</strong>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    {option.description}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
 
           {testStatus.state !== 'idle' && (
             <div

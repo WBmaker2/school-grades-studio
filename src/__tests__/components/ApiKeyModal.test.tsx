@@ -15,7 +15,7 @@ describe('ApiKeyModal component integration', () => {
 
   afterEach(() => cleanup());
 
-  it('allows toggling public PC session storage mode when saving API key', () => {
+  it('allows choosing public PC session storage mode when saving API key', () => {
     const onSaveKey = vi.fn();
     const onClose = vi.fn();
 
@@ -32,8 +32,7 @@ describe('ApiKeyModal component integration', () => {
     const input = screen.getByPlaceholderText(/AIzaSy/);
     fireEvent.change(input, { target: { value: 'AIzaSyTestKey12345' } });
 
-    const sessionCheckbox = screen.getByRole('checkbox');
-    fireEvent.click(sessionCheckbox);
+    fireEvent.click(screen.getByRole('radio', { name: /공용 PC 보안 모드/ }));
 
     fireEvent.click(screen.getByText('저장하기'));
     expect(onSaveKey).toHaveBeenCalledWith('AIzaSyTestKey12345', 'session');
