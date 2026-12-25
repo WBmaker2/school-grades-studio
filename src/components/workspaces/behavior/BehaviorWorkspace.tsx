@@ -120,9 +120,20 @@ export function BehaviorWorkspace({ config, toolsAct }: BehaviorWorkspaceProps) 
           onChangeSentence={(id, text) =>
             setBehaviorResults((prev) => prev.map((s) => (s.id === id ? { ...s, text } : s)))
           }
-          onCombine={() => {
-            setCombinedBehaviorResult(behaviorResults.map((s) => s.text).join(' '));
-            setToast({ type: 'success', message: '개별 문장이 한 문단으로 합쳐졌습니다.' });
+          onCombine={(selectedIds) => {
+            const selectedSet = selectedIds ? new Set(selectedIds.map(String)) : null;
+            const picked = selectedSet
+              ? behaviorResults.filter((s) => selectedSet.has(String(s.id)))
+              : behaviorResults;
+            if (picked.length === 0) {
+              setToast({ type: 'error', message: '이어 붙일 문장을 1개 이상 선택해주세요.' });
+              return;
+            }
+            setCombinedBehaviorResult(picked.map((s) => s.text).join(' '));
+            setToast({
+              type: 'success',
+              message: `선택한 ${picked.length}개 문장을 한 문단으로 합쳤습니다.`,
+            });
           }}
           onRefreshSentence={behaviorAct.refreshBehavior}
           onCopy={toolsAct.handleCopy}

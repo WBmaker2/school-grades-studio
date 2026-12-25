@@ -93,6 +93,14 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
       },
     ) => {
       if (!gradeLevel) return;
+      if (!config.apiKey.trim()) {
+        setToast({
+          type: 'error',
+          message:
+            'Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.',
+        });
+        return;
+      }
       setBusyAuditId(auditKey);
       try {
         const fixed = await runNeisAuditFix({
@@ -147,6 +155,14 @@ export function useToolsActions(params: { config: GeminiRequestConfig }) {
       filter: BatchAuditFilter = 'all',
     ) => {
       if (!gradeLevel) return;
+      if (!config.apiKey.trim()) {
+        setToast({
+          type: 'error',
+          message:
+            'Gemini API 키가 설정되지 않았습니다. 우측 상단 [API 설정] 버튼에서 키를 입력해주세요.',
+        });
+        return;
+      }
 
       const dedupTargetList = filter === 'dedup' ? selectDedupTargets(items) : [];
       const targets: T[] =

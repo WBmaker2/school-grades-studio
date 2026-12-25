@@ -212,4 +212,43 @@ describe('SubjectResultView batch audit & regeneration controls', () => {
     fireEvent.click(perStudentBtns[1]);
     expect(props.onRegenerateStudent).toHaveBeenCalledWith(1);
   });
+
+  it('displays total issue count on the combined batch fix button when both warnings and duplicates exist', () => {
+    const props = renderResultView({
+      subjectResults: [
+        {
+          id: 'd1',
+          level: '상',
+          levelId: '상',
+          text: '수업 시간에 적극적으로 발표하며 친구의 의견을 존중하고 협력하여 과제를 해결함.',
+          position: 0,
+          itemIndex: 0,
+          itemLabel: '평가요소 1',
+        },
+        {
+          id: 'd2',
+          level: '상',
+          levelId: '상',
+          text: '수업 시간에 적극적으로 발표하며 친구의 의견을 존중하고 성실하게 과제를 완성함.',
+          position: 1,
+          itemIndex: 0,
+          itemLabel: '평가요소 1',
+        },
+        {
+          id: 'w1',
+          level: '중',
+          levelId: '중',
+          text: '학생은 모둠 토의에서 유튜브 자료를 정리해 발표함.',
+          position: 2,
+          itemIndex: 0,
+          itemLabel: '평가요소 1',
+        },
+      ],
+    });
+
+    const allFixBtn = screen.getByRole('button', { name: /문제 문장 일괄 보정 \(3\)/ });
+    expect(allFixBtn).toBeInTheDocument();
+    fireEvent.click(allFixBtn);
+    expect(props.onBatchFix).toHaveBeenCalledTimes(1);
+  });
 });

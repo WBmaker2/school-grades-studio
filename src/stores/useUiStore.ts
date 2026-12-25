@@ -111,7 +111,26 @@ export const useUiStore = create<UiStoreState>((set, get) => ({
   setShowCommandPalette: (showCommandPalette) => set({ showCommandPalette }),
   setShowChangelogModal: (showChangelogModal) => set({ showChangelogModal }),
   setExternalSyncPending: (externalSyncPending) => set({ externalSyncPending }),
-  setToast: (toast) => set({ toast }),
+  setToast: (toast) => {
+    if (
+      toast &&
+      toast.type === 'error' &&
+      !toast.action &&
+      toast.message.includes('API 키가 설정되지 않았습니다')
+    ) {
+      set({
+        toast: {
+          ...toast,
+          action: {
+            label: 'API 키 설정',
+            onClick: () => get().setShowApiKeyModal(true),
+          },
+        },
+      });
+      return;
+    }
+    set({ toast });
+  },
   setProgress: (progress) =>
     set((s) => ({
       progress,

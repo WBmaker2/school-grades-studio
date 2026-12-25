@@ -34,7 +34,7 @@ export function CreativeSetupView({
       creativeData.selectedEvents.length !== creativeData.sentencesPerStudent);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-4">
       <div className="flex flex-wrap items-center gap-2">
         {CATEGORIES.map((cat) => (
           <button
@@ -157,16 +157,22 @@ export function CreativeSetupView({
       {isAutonomous ? (
         <>
           <div className="surface-subtle p-4 sm:p-5 rounded-2xl border space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-2">
               <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
                 범교과·자율활동 항목 고르기
               </h3>
               {creativeData.creativeMode === 'option1' && (
-                <span className="text-xs bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-200 px-2.5 py-0.5 rounded-full font-bold">
+                <span className="text-xs bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-200 px-2.5 py-0.5 rounded-full font-bold tabular-nums">
                   {creativeData.selectedEvents.length} / {creativeData.sentencesPerStudent} 선택
                 </span>
               )}
             </div>
+            {creativeData.creativeMode === 'option1' &&
+              creativeData.selectedEvents.length >= creativeData.sentencesPerStudent && (
+                <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/35 border border-rose-200/70 dark:border-rose-800/60 rounded-xl px-3 py-2">
+                  ‘동일 활동 적용’에서는 1인당 작성 문장 수({creativeData.sentencesPerStudent}개)만큼만 선택할 수 있습니다. 다른 항목을 고르려면 기존 선택을 해제하거나 ‘다양한 활동 배합’을 선택하세요.
+                </p>
+              )}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
               {AUTONOMOUS_ACTIVITY_EVENTS.map((evt) => {
                 const isChecked = creativeData.selectedEvents.includes(evt);

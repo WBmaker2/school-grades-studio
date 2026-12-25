@@ -59,7 +59,7 @@ export function SubjectSetupView({
   onGenerate,
 }: SubjectSetupViewProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-4">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
           성취기준이나 평가 내용 중{' '}

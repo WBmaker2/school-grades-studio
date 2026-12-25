@@ -1,4 +1,5 @@
-import type { CoachIssue, QualityCoachReport } from '../types/neis';
+import type { CoachIssue, CustomNeisRule, QualityCoachReport } from '../types/neis';
+import { checkNeisWarnings } from './neis';
 
 const CLICHE_PATTERNS: RegExp[] = [
   /열심히\s*(함|함여|참여함|노력함|활동함)/g,
@@ -15,8 +16,12 @@ const CONCRETE_ACTION_REGEX =
 
 /**
  * API 호출 없이 브라우저에서 즉시 동작하는 초등 생기부 품질 휴리스틱 분석기 (0~100점)
+ * - NEIS 기재 금지어·유의 표현을 함께 반영해 경고 배지와 점수 간 모순을 방지합니다.
  */
-export function analyzeSentenceQuality(rawText: string | null | undefined): QualityCoachReport {
+export function analyzeSentenceQuality(
+  rawText: string | null | undefined,
+  customRules: CustomNeisRule[] = [],
+): QualityCoachReport {
   const text = String(rawText ?? '').trim();
   if (!text) {
     return { score: 0, grade: '보완 추천', issues: [], strengths: [] };
@@ -25,6 +30,28 @@ export function analyzeSentenceQuality(rawText: string | null | undefined): Qual
   let score = 92;
   const issues: CoachIssue[] = [];
   const strengths: string[] = [];
+
+  // 0. NEIS 기재 금지어·유의 표현 반영
+  const neisWarnings = checkNeisWarnings(text, customRules);
+  const errorWarns = neisWarnings.filter((w) => w.level === 'error');
+  const cautionWarns = neisWarnings.filter((w) => w.level !== 'error');
+  if (neisWarnings.length > 0) {
+    const errorHits = errorWarns.reduce((sum, w) => sum + w.matched.length, 0);
+    const cautionHits = cautionWarns.reduce((sum, w) => sum + w.matched.length, 0);
+    const errorPenalty = errorHits > 0 ? Math.min(36, 20 + (errorHits - 1) * 6) : 0;
+    const cautionPenalty = cautionHits > 0 ? Math.min(24, 10 + (cautionHits - 1) * 4) : 0;
+    score -= errorPenalty + cautionPenalty;
+
+    const allMatched = [...new Set(neisWarnings.flatMap((w) => w.matched))].slice(0, 4);
+    const categories = [...new Set(neisWarnings.map((w) => w.category))].slice(0, 2);
+    issues.push({
+      id: 'neis-warning',
+      category: 'NEIS 기재 유의',
+      severity: 'suggest',
+      message: `${categories.join(', ')} 표현이 감지되었습니다. NEIS 안전 문체로 순화하세요.`,
+      matched: allMatched,
+    });
+  }
 
   // 1. 추상적 상투어 과다 탐지
   const clicheHits = new Set<string>();
@@ -126,7 +153,14 @@ export function analyzeSentenceQuality(rawText: string | null | undefined): Qual
     strengths.push('자연스러운 어미 변화');
   }
 
-  const finalScore = Math.max(20, Math.min(100, Math.round(score)));
+  let cappedScore = score;
+  if (errorWarns.length > 0) {
+    cappedScore = Math.min(cappedScore, 68);
+  } else if (cautionWarns.length > 0) {
+    cappedScore = Math.min(cappedScore, 79);
+  }
+
+  const finalScore = Math.max(20, Math.min(100, Math.round(cappedScore)));
   const grade: QualityCoachReport['grade'] =
     finalScore >= 85 ? '우수' : finalScore >= 70 ? '양호' : '보완 추천';
 

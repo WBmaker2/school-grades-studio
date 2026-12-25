@@ -174,7 +174,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
         {!headerFolded && (
           <div className="flex items-center justify-between gap-2 min-w-0">
             {/* 좌측: 통합 브레드크럼 (로고 / 학년 / 슬롯) */}
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-2 flex-1 min-w-0 overflow-hidden">
               <button
                 type="button"
                 onClick={goToLanding}
@@ -184,11 +184,11 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
               >
                 <VibehongLogo size="sm" />
               </button>
-              <span className="text-slate-300 dark:text-slate-700 select-none">/</span>
+              <span className="text-slate-300 dark:text-slate-700 select-none flex-shrink-0">/</span>
               <button
                 type="button"
                 onClick={goToLanding}
-                className="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 tabular-nums"
+                className="px-1.5 sm:px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] sm:text-xs font-extrabold hover:bg-slate-300/70 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 tabular-nums"
                 title="클릭하여 학년군 변경"
               >
                 {gradeLevel}학년
@@ -228,11 +228,11 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
             </div>
 
             {/* 우측: 경량화된 유틸리티 (⌘K · 글자크기 · 도구메뉴 · API · 테마 · 접기) */}
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setShowCommandPalette(true)}
-                className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="nav-utility-btn hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
                 title="빠른 명령 검색 (Cmd/Ctrl + K)"
               >
                 <Command size={13} />
@@ -250,7 +250,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                   });
                 }}
                 aria-pressed={fontScale === 'large'}
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold cursor-pointer border transition-colors ${
                   fontScale === 'large'
                     ? 'bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-700'
                     : 'nav-utility-btn'
@@ -266,7 +266,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                   type="button"
                   onClick={() => setToolsMenuOpen((v) => !v)}
                   aria-expanded={toolsMenuOpen}
-                  className="nav-utility-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="nav-utility-btn inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
                   title="동학년 공유 · 백업/복원 · 커스텀 금지어 사전"
                 >
                   <MoreHorizontal size={14} />
@@ -274,6 +274,37 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                 </button>
                 {toolsMenuOpen && (
                   <div className="surface-card absolute right-0 mt-2 w-56 rounded-2xl border shadow-xl p-1.5 space-y-0.5 z-[90] animate-fadeIn text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setShowCommandPalette(true);
+                      }}
+                      className="sm:hidden w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Command size={14} className="text-slate-500" />
+                      <span>빠른 명령 검색</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        toggleFontScale();
+                        setToast({
+                          type: 'info',
+                          message: `검수 본문 글자 크기를 '${fontScale === 'large' ? '보통' : '크게'}'로 변경했습니다.`,
+                        });
+                      }}
+                      className="sm:hidden w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Type size={14} className="text-indigo-500" />
+                        <span>글자 크기 전환</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {fontScale === 'large' ? '크게' : '보통'}
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -332,15 +363,16 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
               <button
                 type="button"
                 onClick={() => setShowApiKeyModal(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap border transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap border transition-colors ${
                   hasApiKey
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800'
                     : 'nav-utility-btn'
                 }`}
                 title="Gemini API 키 및 공용 PC 보안 모드 설정"
+                aria-label="Gemini API 키 및 공용 PC 보안 모드 설정"
               >
                 {hasApiKey && apiKeyMode === 'session' ? <Lock size={13} /> : <KeyRound size={13} />}
-                <span>
+                <span className="hidden sm:inline">
                   {hasApiKey ? (apiKeyMode === 'session' ? '세션 키' : 'API 연결') : 'API 설정'}
                 </span>
               </button>
@@ -360,7 +392,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                 onClick={() => setHeaderFolded(true)}
                 aria-expanded="true"
                 title="상단 바 접기"
-                className="nav-utility-btn inline-flex items-center px-2 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+                className="nav-utility-btn hidden sm:inline-flex items-center px-2 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
               >
                 <ChevronUp size={14} />
               </button>
@@ -375,7 +407,7 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
         >
           <nav
             aria-label="생기부 작업 공간"
-            className="grid grid-cols-5 sm:flex flex-1 min-w-0 items-center gap-1.5"
+            className="grid grid-cols-5 sm:flex flex-1 min-w-0 items-center gap-1 sm:gap-1.5"
           >
             {WORKSPACE_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -387,18 +419,18 @@ export function StudioHeader({ darkMode, onToggleDarkMode }: StudioHeaderProps) 
                   type="button"
                   onClick={() => setWorkspace(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-xl text-xs sm:text-[13px] font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-[13px] font-bold transition-all whitespace-nowrap cursor-pointer min-w-0 ${
                     isActive
                       ? tab.activeClass
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800/80'
                   }`}
                 >
-                  <Icon size={14} className="flex-shrink-0" />
-                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <Icon size={13} className="flex-shrink-0 hidden min-[410px]:inline sm:inline" />
+                  <span className="sm:hidden truncate">{tab.shortLabel}</span>
                   <span className="hidden sm:inline">{tab.label}</span>
                   {count > 0 && (
                     <span
-                      className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full tabular-nums ${
+                      className={`text-[10px] font-extrabold px-1 sm:px-1.5 py-0.5 rounded-full tabular-nums flex-shrink-0 ${
                         isActive
                           ? 'bg-white/25 text-white'
                           : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-200'

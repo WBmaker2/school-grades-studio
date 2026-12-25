@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -10,8 +10,10 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
+import { useSettingsStore } from '../../../stores/useSettingsStore';
 import type { BehaviorResultItem, BehaviorSummaryLevels } from '../../../types/domain';
 import type { AuditFixMode, CoachIssue, NeisWarning } from '../../../types/neis';
+import { checkNeisWarnings } from '../../../utils/neis';
 import { calculateRows } from '../../../utils/text';
 import { HighlightedNeisText } from '../../common/HighlightedNeisText';
 import { NeisMetaBar } from '../../common/NeisMetaBar';
@@ -29,7 +31,7 @@ interface BehaviorResultViewProps {
   onExportExcel: () => void;
   onExportHwp: () => void;
   onChangeSentence: (id: string | number, text: string) => void;
-  onCombine: () => void;
+  onCombine: (selectedIds?: Array<string | number>) => void;
   onRefreshSentence: (id: string | number, text: string) => void;
   onCopy: (text: string, trackId?: string) => void;
   onDeleteSentence: (id: string | number) => void;
@@ -70,7 +72,19 @@ export function BehaviorResultView({
   onAuditFix,
   onApplySentenceAudit,
 }: BehaviorResultViewProps) {
+  const customRules = useSettingsStore((s) => s.customRules);
   const [additionalCount, setAdditionalCount] = useState(1);
+  const [excludedIds, setExcludedIds] = useState<Record<string, boolean>>({});
+
+  const selectedIds = useMemo(
+    () => results.filter((r) => !excludedIds[String(r.id)]).map((r) => r.id),
+    [results, excludedIds],
+  );
+
+  const toggleSelect = (id: string | number) => {
+    const key = String(id);
+    setExcludedIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <div className="space-y-4">
@@ -116,21 +130,60 @@ export function BehaviorResultView({
         </div>
       </div>
 
-      <div className="surface-subtle space-y-2.5 max-h-[340px] overflow-y-auto pr-1 p-4 rounded-2xl border">
+      <div className="surface-subtle space-y-2.5 max-h-[380px] overflow-y-auto pr-1 p-4 rounded-2xl border">
         {results.length > 0 ? (
-          results.map((r) => {
+          results.map((r, idx) => {
             const copyKey = `beh_${r.id}`;
             const isCopied = Boolean(copiedIds[copyKey]);
+            const isSelected = !excludedIds[String(r.id)];
+            const hasNeisWarn = checkNeisWarnings(r.text, customRules).length > 0;
             return (
-              <div key={r.id} className="surface-card p-3 rounded-xl shadow-xs border">
+              <div
+                key={r.id}
+                className={`surface-card p-3 rounded-xl shadow-xs border transition-opacity ${
+                  isSelected
+                    ? 'border-emerald-300/70 dark:border-emerald-800/70'
+                    : 'opacity-55 border-slate-200 dark:border-slate-800'
+                }`}
+              >
                 <div className="flex items-start gap-2">
-                  <textarea
-                    value={r.text}
-                    onChange={(e) => onChangeSentence(r.id, e.target.value)}
-                    onBlur={onCombine}
-                    className="flex-grow w-full border-none resize-none text-sm leading-6 focus:ring-0 bg-transparent text-slate-800 dark:text-slate-100"
-                    rows={calculateRows(r.text)}
-                  />
+                  <label
+                    className="mt-1 flex items-center cursor-pointer flex-shrink-0"
+                    title={isSelected ? '종합의견 합치기에 포함됨' : '종합의견 합치기에서 제외됨'}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelect(r.id)}
+                      aria-label={`${idx + 1}번 문장 선택`}
+                      className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    />
+                  </label>
+                  <div className="flex-grow min-w-0 space-y-1.5">
+                    <textarea
+                      value={r.text}
+                      onChange={(e) => onChangeSentence(r.id, e.target.value)}
+                      className="w-full border-none resize-none text-sm leading-6 focus:ring-0 bg-transparent text-slate-800 dark:text-slate-100"
+                      rows={calculateRows(r.text)}
+                    />
+                    {hasNeisWarn && (
+                      <div className="rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60 px-2.5 py-1.5 text-xs">
+                        <HighlightedNeisText
+                          text={r.text}
+                          className="text-xs leading-relaxed text-slate-800 dark:text-slate-100"
+                          onQuickSanitize={() =>
+                            onAuditFix(
+                              `beh_${r.id}`,
+                              r.text,
+                              'sanitize',
+                              (fixed) => onApplySentenceAudit(r.id, fixed),
+                              { warnings: checkNeisWarnings(r.text, customRules) },
+                            )
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => onRefreshSentence(r.id, r.text)}
@@ -199,14 +252,20 @@ export function BehaviorResultView({
         )}
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          체크한 문장만 종합의견으로 합칩니다 ({selectedIds.length} / {results.length} 선택)
+        </span>
         <button
           type="button"
-          onClick={onCombine}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
+          disabled={selectedIds.length === 0}
+          onClick={() => onCombine(selectedIds)}
+          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer"
         >
           <CheckCircle2 size={15} />
-          <span>선택 문장 하나로 이어 붙이기</span>
+          <span>
+            선택 문장 하나로 이어 붙이기 ({selectedIds.length}/{results.length})
+          </span>
         </button>
       </div>
 

@@ -102,28 +102,30 @@ export function GradeSelectionScreen({
         >
           <VibehongLogo size="md" />
         </button>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
           <button
             type="button"
             onClick={() => setShowChangelogModal(true)}
-            className="nav-utility-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            className="nav-utility-btn inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap"
           >
-            <History size={14} />
-            <span>업데이트 내역</span>
+            <History size={13} className="flex-shrink-0" />
+            <span className="sm:hidden">업데이트</span>
+            <span className="hidden sm:inline">업데이트 내역</span>
           </button>
           <button
             type="button"
             onClick={onOpenApiKey}
-            className="nav-utility-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            className="nav-utility-btn inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold cursor-pointer whitespace-nowrap"
           >
-            <KeyRound size={14} />
-            <span>{hasApiKey ? 'API 키 연결됨' : 'API 키 설정'}</span>
+            <KeyRound size={13} className="flex-shrink-0" />
+            <span className="sm:hidden">{hasApiKey ? 'API 연결' : 'API 키'}</span>
+            <span className="hidden sm:inline">{hasApiKey ? 'API 키 연결됨' : 'API 키 설정'}</span>
           </button>
           <button
             type="button"
             onClick={onToggleDarkMode}
             aria-pressed={darkMode}
-            className="nav-utility-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
+            className="nav-utility-btn inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap"
           >
             {darkMode ? <Sun size={14} /> : <Moon size={14} />}
             <span className="hidden sm:inline">{darkMode ? '라이트' : '다크'}</span>

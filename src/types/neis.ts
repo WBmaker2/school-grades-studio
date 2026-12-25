@@ -44,7 +44,7 @@ export type AuditFixMode = 'shorten' | 'sanitize' | 'dedup' | 'coach' | 'proofre
 
 export interface CoachIssue {
   id: string;
-  category: '상투어 과다' | '구체적 근거 부족' | '문장 호흡 점검' | '표현 다양성';
+  category: 'NEIS 기재 유의' | '상투어 과다' | '구체적 근거 부족' | '문장 호흡 점검' | '표현 다양성';
   severity: 'info' | 'suggest';
   message: string;
   matched?: string[];
@@ -77,6 +77,10 @@ export interface SessionStats {
 export interface ToastMessage {
   type: 'success' | 'error' | 'info';
   message: string;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 export interface ConfirmModalState {

@@ -80,6 +80,11 @@ export function BatchAuditBar({
       stats.overBytes > 0 ||
       (stats.warnItems > 0 && stats.dupItems > 0));
 
+  const hasMultiCategoryFix =
+    showAllBatchFix &&
+    ((stats.warnItems > 0 && Boolean(onBatchFixSanitize)) ||
+      (stats.dupItems > 0 && Boolean(onBatchFixDedup)));
+
   return (
     <div className="surface-subtle rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -159,7 +164,11 @@ export function BatchAuditBar({
             type="button"
             onClick={onBatchFixSanitize}
             disabled={isFixingBatch}
-            className="px-3 py-1.5 rounded-xl font-bold bg-amber-600 hover:bg-amber-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className={`px-3 py-1.5 rounded-xl font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors ${
+              hasMultiCategoryFix
+                ? 'border border-amber-300 dark:border-amber-700 bg-amber-50/90 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                : 'bg-amber-600 hover:bg-amber-700 text-white'
+            }`}
             title={`유의 표현이 감지된 문장 ${stats.warnItems}건을 한 번에 순화`}
           >
             {isFixingBatch && batchFixFilter === 'sanitize' ? (
@@ -176,7 +185,11 @@ export function BatchAuditBar({
             type="button"
             onClick={onBatchFixDedup}
             disabled={isFixingBatch}
-            className="px-3 py-1.5 rounded-xl font-bold bg-orange-600 hover:bg-orange-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className={`px-3 py-1.5 rounded-xl font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors ${
+              hasMultiCategoryFix
+                ? 'border border-orange-300 dark:border-orange-700 bg-orange-50/90 dark:bg-orange-950/50 text-orange-800 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60'
+                : 'bg-orange-600 hover:bg-orange-700 text-white'
+            }`}
             title={`표현이 겹치는 중복 문장 ${stats.dupItems}건을 한 번에 재작성해 해소`}
           >
             {isFixingBatch && batchFixFilter === 'dedup' ? (
@@ -194,13 +207,14 @@ export function BatchAuditBar({
             onClick={onBatchFix}
             disabled={isFixingBatch}
             className="px-3 py-1.5 rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            title={`바이트 초과·유의 표현·중복이 감지된 문제 문장 ${stats.totalIssues}건을 한 번에 보정`}
           >
             {isFixingBatch && (batchFixFilter === 'all' || batchFixFilter === null) ? (
               <Loader2 size={12} className="animate-spin" />
             ) : (
               <Sparkles size={12} />
             )}
-            <span>문제 문장 일괄 보정</span>
+            <span>문제 문장 일괄 보정 ({stats.totalIssues})</span>
           </button>
         )}
       </div>

@@ -50,12 +50,12 @@ export function ProjectSlotSwitcher({
   };
 
   return (
-    <div ref={wrapRef} className="relative flex-shrink-0">
+    <div ref={wrapRef} className="relative min-w-0 flex-1 sm:flex-initial max-w-[140px] sm:max-w-[190px]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="nav-utility-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer max-w-[140px] sm:max-w-[190px]"
+        className="nav-utility-btn inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer max-w-full"
         title="과목·학기별 작업 슬롯 전환"
       >
         <FolderKanban size={13} className="text-indigo-500 flex-shrink-0" />

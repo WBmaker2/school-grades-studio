@@ -1,4 +1,4 @@
-import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
 import type { AuditIssue, ParsedSummarySheet, SummarySheetRecord } from '../../../types/audit';
 import type { GradeLevel } from '../../../types/domain';
 import { ModalDialog } from '../../common/ModalDialog';
@@ -35,9 +35,10 @@ export function AuditCertificateModal({
   const dupContentErrors = openIssues.filter(
     (i) => i.category === 'content' || i.category === 'consistency',
   ).length;
-  const aiAuditedCount = records.filter((r) => r.aiAudited).length;
+  const aiAuditedCount = records.filter((r) => !r.isTransfer && r.aiAudited).length;
   const activeRecordsCount = records.filter((r) => !r.isTransfer).length;
   const transferStudentCount = new Set(records.filter((r) => r.isTransfer).map((r) => r.studentNo)).size;
+  const activeStudentCount = Math.max(0, sheet.studentCount - transferStudentCount);
 
   const isCleanPass = errorIssues.length === 0;
   const nowStr = new Date().toLocaleString('ko-KR', {
@@ -100,10 +101,11 @@ export function AuditCertificateModal({
           }`}
         >
           <div className="flex items-center gap-3">
-            <CheckCircle2
-              size={24}
-              className={isCleanPass ? 'text-emerald-600' : 'text-amber-600'}
-            />
+            {isCleanPass ? (
+              <CheckCircle2 size={24} className="text-emerald-600 flex-shrink-0" />
+            ) : (
+              <AlertTriangle size={24} className="text-amber-600 flex-shrink-0" />
+            )}
             <div>
               <p className="text-sm font-black">
                 {isCleanPass
@@ -111,7 +113,9 @@ export function AuditCertificateModal({
                   : `검수 진행 중 — 필수 수정 ${errorIssues.length}건 · 확인 권장 ${warnIssues.length}건 남음`}
               </p>
               <p className="text-[11px] opacity-85 mt-0.5">
-                검수 학생 {sheet.studentCount}명(전출 {transferStudentCount}명 제외) · 총 {activeRecordsCount}개 항목 · AI 심층 검수 {aiAuditedCount}/{activeRecordsCount}건
+                재적 {activeStudentCount}명
+                {transferStudentCount > 0 ? `(전출 ${transferStudentCount}명 제외)` : ''} · 검수 대상{' '}
+                {activeRecordsCount}건 · AI 심층 검수 {aiAuditedCount}/{activeRecordsCount}건
                 {baselineSheet ? ` · 1학기(${baselineSheet.fileName}) 비교 완료` : ''}
               </p>
             </div>

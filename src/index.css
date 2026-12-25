@@ -120,6 +120,8 @@ html.dark {
 
 html {
   accent-color: var(--accent-brand);
+  scroll-padding-top: 7.5rem;
+  scroll-padding-bottom: 6.5rem;
 }
 
 body {
@@ -299,8 +301,8 @@ dialog::backdrop {
 .neis-mark-error {
   background-color: rgba(225, 29, 72, 0.13);
   color: inherit;
-  border-radius: 4px;
-  padding: 0 3px;
+  border-radius: 3px;
+  padding: 0 1px;
   text-decoration: underline wavy #e11d48;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -309,8 +311,8 @@ dialog::backdrop {
 .neis-mark-warn {
   background-color: rgba(217, 119, 6, 0.15);
   color: inherit;
-  border-radius: 4px;
-  padding: 0 3px;
+  border-radius: 3px;
+  padding: 0 1px;
   text-decoration: underline wavy #d97706;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -346,8 +348,8 @@ html.dark .neis-mark-warn {
 .audit-issue-info {
   background-color: rgba(14, 165, 233, 0.14);
   color: inherit;
-  border-radius: 4px;
-  padding: 0 3px;
+  border-radius: 3px;
+  padding: 0 1px;
   text-decoration: underline wavy #0284c7;
   text-underline-offset: 3px;
   cursor: pointer;

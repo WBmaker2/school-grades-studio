@@ -61,7 +61,7 @@ export function SimilarSentenceView({
             <label htmlFor="similar-count" className="text-sm font-bold text-slate-800 dark:text-slate-100">
               만들 문장 수
             </label>
-            <span className="text-xs font-extrabold text-amber-700 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/70 px-2.5 py-0.5 rounded-lg">
+            <span className="text-xs font-extrabold text-violet-700 dark:text-violet-200 bg-violet-100 dark:bg-violet-950/70 px-2.5 py-0.5 rounded-lg tabular-nums">
               {data.count}개
             </span>
           </div>
@@ -72,14 +72,14 @@ export function SimilarSentenceView({
             max={50}
             value={data.count}
             onChange={(e) => onChange({ ...data, count: parseInt(e.target.value, 10) })}
-            className="w-full h-1.5 rounded-lg accent-amber-500 cursor-pointer"
+            className="w-full h-1.5 rounded-lg accent-violet-600 cursor-pointer"
           />
         </div>
         <button
           type="button"
           onClick={onGenerate}
           disabled={isGenerating}
-          className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white px-8 py-3.5 rounded-2xl font-bold shadow-lg shadow-amber-500/25 flex justify-center items-center gap-2 disabled:opacity-50 cursor-pointer text-sm"
+          className="w-full bg-violet-600 hover:bg-violet-700 dark:bg-violet-600 dark:hover:bg-violet-500 text-white px-8 py-3.5 rounded-2xl font-bold shadow-sm flex justify-center items-center gap-2 disabled:opacity-50 cursor-pointer text-sm transition-colors"
         >
           {isGenerating ? <Loader2 className="animate-spin" size={19} /> : <Zap size={18} />}
           <span>다양한 표현으로 바꾸기</span>
@@ -87,26 +87,28 @@ export function SimilarSentenceView({
       </div>
 
       <div className="surface-subtle space-y-3 max-h-[480px] overflow-y-auto pr-1 p-5 rounded-2xl border">
-        <div className="flex justify-between items-center pb-2.5 border-b border-slate-200/80 dark:border-slate-700/80">
+        <div className="flex flex-wrap justify-between items-center gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-700/80">
           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
             바뀐 표현 목록 ({results.length}개)
           </h3>
-          <div className="flex gap-1.5">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onExportExcel}
-              className="nav-utility-btn p-2 text-emerald-700 dark:text-emerald-300 rounded-lg cursor-pointer"
-              title="엑셀(.xlsx) 저장"
+              disabled={results.length === 0}
+              className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <FileSpreadsheet size={15} />
+              <FileSpreadsheet size={14} />
+              <span>엑셀(.xlsx)</span>
             </button>
             <button
               type="button"
               onClick={onExportHwp}
-              className="nav-utility-btn p-2 text-sky-700 dark:text-sky-300 rounded-lg cursor-pointer"
-              title="HWP 저장"
+              disabled={results.length === 0}
+              className="bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-200 px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <Download size={15} />
+              <Download size={14} />
+              <span>한글(.hwpx)</span>
             </button>
           </div>
         </div>

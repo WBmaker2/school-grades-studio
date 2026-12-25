@@ -117,18 +117,22 @@ export function BehaviorBatchView({
           onResize={handleResizeRows}
         />
 
-        <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
-          <table className="w-full text-xs border-collapse">
+        <p className="sm:hidden text-[11px] text-slate-500 dark:text-slate-400">
+          표가 넓을 경우 좌우로 밀어 ‘관찰 메모’ 열을 입력할 수 있습니다.
+        </p>
+
+        <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+          <table className="w-full min-w-[560px] text-xs border-collapse">
             <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="py-2 px-2 text-center w-12">번호</th>
+                <th className="py-2 px-2 text-center w-12 whitespace-nowrap">번호</th>
                 {([
                   ['personality', '인성'],
                   ['learning', '학습'],
                   ['social', '교우'],
                 ] as const).map(([field, label]) => (
-                  <th key={field} className="py-1.5 px-1.5 text-left w-28">
-                    <div className="flex items-center gap-1">
+                  <th key={field} className="py-1.5 px-1.5 text-left w-28 whitespace-nowrap">
+                    <div className="flex items-center gap-1 whitespace-nowrap">
                       <span>{label}</span>
                       <select
                         defaultValue=""
@@ -149,14 +153,14 @@ export function BehaviorBatchView({
                     </div>
                   </th>
                 ))}
-                <th className="py-2 px-2 text-left">관찰 메모 (선택)</th>
+                <th className="py-2 px-2 text-left min-w-[160px] whitespace-nowrap">관찰 메모 (선택)</th>
                 <th className="py-2 px-1.5 w-8" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-700/70 bg-[var(--bg-card)]">
               {rows.map((row, idx) => (
                 <tr key={`${row.studentNo}_${idx}`}>
-                  <td className="py-1.5 px-2 text-center font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                  <td className="py-1.5 px-2 text-center font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
                     {row.studentNo}번
                   </td>
                   {(['personality', 'learning', 'social'] as const).map((field) => (

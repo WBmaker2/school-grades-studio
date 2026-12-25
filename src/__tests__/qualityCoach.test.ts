@@ -26,4 +26,28 @@ describe('analyzeSentenceQuality (0-API local quality coach)', () => {
     const report = analyzeSentenceQuality(longSentence);
     expect(report.issues.some((i) => i.category === '문장 호흡 점검')).toBe(true);
   });
+
+  it('penalizes NEIS caution and forbidden expressions so warning sentences never get 우수 grade', () => {
+    const report = analyzeSentenceQuality(
+      '학생은 모둠 토의에서 뛰어난 리더십과 커뮤니케이션 능력으로 유튜브 자료를 정리해 발표함.',
+    );
+    expect(report.score).toBeLessThan(80);
+    expect(report.grade).not.toBe('우수');
+    expect(report.issues.some((i) => i.category === 'NEIS 기재 유의')).toBe(true);
+
+    const forbiddenReport = analyzeSentenceQuality(
+      '영어학원에서 학습한 내용을 바탕으로 모둠 토의에서 자료를 정리하고 발표함.',
+    );
+    expect(forbiddenReport.score).toBeLessThanOrEqual(68);
+    expect(forbiddenReport.grade).toBe('보완 추천');
+  });
+
+  it('respects custom school forbidden rules in quality score', () => {
+    const customReport = analyzeSentenceQuality(
+      '현장체험학습에서 친구들과 협력하여 관찰 내용을 정리하고 발표함.',
+      [{ id: 'c1', keyword: '현장체험학습', level: 'error', tip: '교내 공식 명칭 사용' }],
+    );
+    expect(customReport.score).toBeLessThanOrEqual(68);
+    expect(customReport.issues.some((i) => i.category === 'NEIS 기재 유의')).toBe(true);
+  });
 });

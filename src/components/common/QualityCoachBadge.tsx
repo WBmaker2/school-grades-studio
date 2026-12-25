@@ -16,9 +16,10 @@ export function QualityCoachBadge({
   onUpgradeWithCoach,
 }: QualityCoachBadgeProps) {
   const coachEnabled = useSettingsStore((s) => s.coachEnabled);
+  const customRules = useSettingsStore((s) => s.customRules);
   const [open, setOpen] = useState(false);
 
-  const report = useMemo(() => analyzeSentenceQuality(text), [text]);
+  const report = useMemo(() => analyzeSentenceQuality(text, customRules), [text, customRules]);
 
   if (!coachEnabled || !text.trim()) return null;
 

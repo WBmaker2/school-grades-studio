@@ -29,7 +29,7 @@ const INSTALL_STEPS = [
   {
     step: 1,
     title: '확장프로그램 ZIP 파일 다운로드',
-    desc: '아래 초록색 다운로드 버튼을 눌러 neis-autofill-extension.zip 파일을 저장합니다.',
+    desc: '위 초록색 다운로드 버튼을 눌러 neis-autofill-extension.zip 파일을 저장합니다.',
   },
   {
     step: 2,

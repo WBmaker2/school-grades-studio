@@ -216,10 +216,10 @@ export function AuditCardHeader({
         <button
           type="button"
           onClick={onCopy}
-          className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer ${
+          className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
             isCopied
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              : 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900'
+              : 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white border border-transparent dark:border-slate-600'
           }`}
         >
           {isCopied ? <Check size={12} /> : <Copy size={12} />}

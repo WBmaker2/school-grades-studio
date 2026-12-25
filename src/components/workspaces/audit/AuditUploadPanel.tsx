@@ -48,7 +48,7 @@ export function AuditUploadPanel({
             개인정보 자동 보호 · 학생 성명 열 로드 즉시 완전 폐기
           </p>
           <p className="opacity-90">
-            업로드한 NEIS 종합일람표의 <strong>성명·주민등록번호·생년월일·연락처·주소·보호자 열은 파일을 읽는 즉시 브라우저에서 완전히 폐기</strong>되며, 오직 <strong>학생 번호 기준</strong>으로만 검수합니다. 또한 일람표 원본은 브라우저 저장소(IndexedDB/localStorage)에 남기지 않고 현재 탭을 닫으면 자동 소멸됩니다.
+            업로드한 NEIS 종합일람표의 <strong>성명·주민등록번호·생년월일·연락처·주소·보호자 열과 원본 표는 파일을 읽는 즉시 브라우저에서 완전히 폐기</strong>되며, 오직 <strong>학생 번호 기준</strong>으로만 검수합니다. 익명화된 검수 진행 상태는 새로고침 이어하기를 위해 현재 브라우저(IndexedDB)에만 임시저장되며, <strong>공용 PC 보안 모드</strong> 또는 상단 <strong>[임시저장 끄기]</strong> 시 탭을 닫으면 자동 소멸됩니다.
           </p>
           <p className="text-[11px] opacity-80">
             1단계 로컬 검수(2칸 띄어쓰기·문장부호·금지어·바이트·중복·오탈자)는 API 키 없이 100% 브라우저 오프라인으로 즉시 실행됩니다.

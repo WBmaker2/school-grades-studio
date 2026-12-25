@@ -107,6 +107,7 @@ export function SubjectResultView({
   const customRules = useSettingsStore((s) => s.customRules);
   const [additionalCount, setAdditionalCount] = useState(1);
   const [onlyIssues, setOnlyIssues] = useState(false);
+  const [paneView, setPaneView] = useState<'both' | 'list' | 'storage'>('both');
 
   const visibleResults = useMemo(() => {
     if (!onlyIssues) return subjectResults;
@@ -234,8 +235,38 @@ export function SubjectResultView({
         </div>
       </div>
 
+      <div className="xl:hidden flex items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-label="결과 패널 보기 전환"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700 gap-1 text-xs font-bold"
+        >
+          {(
+            [
+              { id: 'both', label: '함께 보기' },
+              { id: 'list', label: `생성 목록 (${subjectResults.length})` },
+              { id: 'storage', label: `통합 보관함 (${tempSubjectResults.length})` },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPaneView(opt.id)}
+              aria-pressed={paneView === opt.id}
+              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                paneView === opt.id
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <div className="space-y-3">
+        <div className={`space-y-3 ${paneView === 'storage' ? 'hidden xl:block' : ''}`}>
           <div className="flex justify-between items-center gap-2">
             <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">
               1. 생성된 평어 목록 (번호순)
@@ -456,26 +487,28 @@ export function SubjectResultView({
           </div>
         </div>
 
-        <FinalStoragePane
-          items={tempSubjectResults}
-          duplicates={tempSubjectDuplicates}
-          byteLimit={1500}
-          accentTone="emerald"
-          keyPrefix="ts"
-          emptyText={"왼쪽에서 '통합 보관함으로 합치기'를 누르면\n학생별 평어가 번호순으로 이어집니다."}
-          copiedIds={copiedIds}
-          busyAuditId={busyAuditId}
-          isFixingBatch={isFixingBatch}
-          batchFixFilter={batchFixFilter}
-          onClear={onClearTemp}
-          onCopy={onCopy}
-          onAuditFix={onAuditFix}
-          onBatchFixSanitize={onBatchFixTempSanitize}
-          onBatchFixDedup={onBatchFixTempDedup}
-          onUpdateText={onUpdateTempText}
-          onExportExcel={onExportExcel}
-          onExportHwp={onExportHwp}
-        />
+        <div className={paneView === 'list' ? 'hidden xl:block' : ''}>
+          <FinalStoragePane
+            items={tempSubjectResults}
+            duplicates={tempSubjectDuplicates}
+            byteLimit={1500}
+            accentTone="emerald"
+            keyPrefix="ts"
+            emptyText={"왼쪽에서 '통합 보관함으로 합치기'를 누르면\n학생별 평어가 번호순으로 이어집니다."}
+            copiedIds={copiedIds}
+            busyAuditId={busyAuditId}
+            isFixingBatch={isFixingBatch}
+            batchFixFilter={batchFixFilter}
+            onClear={onClearTemp}
+            onCopy={onCopy}
+            onAuditFix={onAuditFix}
+            onBatchFixSanitize={onBatchFixTempSanitize}
+            onBatchFixDedup={onBatchFixTempDedup}
+            onUpdateText={onUpdateTempText}
+            onExportExcel={onExportExcel}
+            onExportHwp={onExportHwp}
+          />
+        </div>
       </div>
     </div>
   );

@@ -26,7 +26,7 @@ export function BehaviorSetupView({
   onGenerate,
 }: BehaviorSetupViewProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-4">
       <BehaviorTagSelector
         selectedTags={behaviorData.selectedTags}
         onToggle={onToggleTag}

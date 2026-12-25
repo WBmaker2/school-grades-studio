@@ -1,8 +1,10 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Award,
+  ChevronDown,
+  ChevronUp,
   Columns,
   Download,
   FileDiff,
@@ -71,16 +73,23 @@ export function AuditDashboardHeader({
   onTogglePersistence,
 }: AuditDashboardHeaderProps) {
   const baselineInputRef = useRef<HTMLInputElement>(null);
+  const [kpiCompact, setKpiCompact] = useState(false);
   const openIssues = issues.filter((i) => i.status === 'open');
   const errorCount = openIssues.filter((i) => i.severity === 'error').length;
   const warnCount = openIssues.filter((i) => i.severity === 'warn').length;
-  const spacingCount = openIssues.filter((i) => i.category === 'spacing' || i.category === 'format').length;
+  const spacingIssues = openIssues.filter((i) => i.category === 'spacing' || i.category === 'format');
+  const spacingCount = spacingIssues.length;
+  const spacingAutoFixableCount = spacingIssues.filter((i) => i.autoFixable).length;
   const grammarContentCount = openIssues.filter(
     (i) => i.category === 'grammar' || i.category === 'content',
   ).length;
   const autoFixableCount = openIssues.filter((i) => i.autoFixable).length;
   const editedRecordCount = records.filter((r) => r.originalText !== r.currentText).length;
-  const aiAuditedCount = records.filter((r) => r.aiAudited).length;
+  const activeRecords = records.filter((r) => !r.isTransfer);
+  const activeRecordsCount = activeRecords.length;
+  const transferStudentCount = new Set(records.filter((r) => r.isTransfer).map((r) => r.studentNo)).size;
+  const activeStudentCount = Math.max(0, sheet.studentCount - transferStudentCount);
+  const aiAuditedCount = activeRecords.filter((r) => r.aiAudited).length;
 
   return (
     <div className="space-y-3.5">
@@ -110,7 +119,7 @@ export function AuditDashboardHeader({
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
           {!isPublicPcRestricted && onTogglePersistence && (
             <button
               type="button"
@@ -171,6 +180,16 @@ export function AuditDashboardHeader({
           )}
           <button
             type="button"
+            onClick={() => setKpiCompact((v) => !v)}
+            aria-expanded={!kpiCompact}
+            className="px-2.5 py-1 rounded-lg border border-teal-300 dark:border-teal-700 bg-white/80 dark:bg-slate-900/60 hover:bg-teal-100/70 dark:hover:bg-teal-900/40 text-teal-800 dark:text-teal-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+            title="상단 요약 카드를 접어 검수 목록을 더 넓게 봅니다"
+          >
+            {kpiCompact ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+            <span>{kpiCompact ? '요약 펼치기' : '요약 접기'}</span>
+          </button>
+          <button
+            type="button"
             onClick={onClearSession}
             className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-700 dark:text-slate-200 font-bold inline-flex items-center gap-1 cursor-pointer"
             title="메모리에서 일람표를 완전히 비우고 새 파일을 올립니다"
@@ -189,68 +208,91 @@ export function AuditDashboardHeader({
         </div>
       )}
 
-      {/* KPI 요약 카드 */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        <div className="surface-subtle border rounded-2xl p-3">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">검수 대상</p>
-          <p className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
-            {sheet.studentCount}명 · {records.length}건
-          </p>
-          <p className="text-[10px] text-slate-400 truncate mt-0.5" title={sheet.fileName}>
-            {sheet.fileName}
-          </p>
+      {/* KPI 요약 카드 (접기 가능) */}
+      {kpiCompact ? (
+        <div className="surface-subtle border rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+          <span className="font-bold text-slate-700 dark:text-slate-200">
+            재적 {activeStudentCount}명
+            {transferStudentCount > 0 ? `(전출 ${transferStudentCount}명 제외)` : ''} · {activeRecordsCount}건
+          </span>
+          <span className="font-extrabold text-rose-600 dark:text-rose-300">필수 수정 {errorCount}건</span>
+          <span className="font-extrabold text-amber-700 dark:text-amber-300">확인 권장 {warnCount}건</span>
+          <span className="font-semibold text-slate-600 dark:text-slate-300">
+            띄어쓰기·서식 {spacingCount}건
+          </span>
+          <span className="font-semibold text-indigo-600 dark:text-indigo-300">
+            AI 심층 {aiAuditedCount}/{activeRecordsCount}
+          </span>
+          <span className="font-bold text-emerald-700 dark:text-emerald-300">
+            수정 반영 {editedRecordCount}건
+          </span>
         </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="surface-subtle border rounded-2xl p-3">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">검수 대상</p>
+            <p className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {activeStudentCount}명 · {activeRecordsCount}건
+            </p>
+            <p className="text-[10px] text-slate-400 truncate mt-0.5" title={sheet.fileName}>
+              {transferStudentCount > 0 ? `전출 ${transferStudentCount}명 제외 · ` : ''}
+              {sheet.fileName}
+            </p>
+          </div>
 
-        <div className="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/25 p-3">
-          <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1">
-            <AlertCircle size={12} />
-            <span>필수 수정</span>
-          </p>
-          <p className="text-xl font-black text-rose-700 dark:text-rose-300 tabular-nums mt-0.5">
-            {errorCount}건
-          </p>
-          <p className="text-[10px] text-rose-600/80 dark:text-rose-400">2칸 공백·금지어·공란·중복</p>
-        </div>
+          <div className="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/60 dark:bg-rose-950/25 p-3">
+            <p className="text-[11px] font-bold text-rose-700 dark:text-rose-300 inline-flex items-center gap-1">
+              <AlertCircle size={12} />
+              <span>필수 수정</span>
+            </p>
+            <p className="text-xl font-black text-rose-700 dark:text-rose-300 tabular-nums mt-0.5">
+              {errorCount}건
+            </p>
+            <p className="text-[10px] text-rose-600/80 dark:text-rose-400">2칸 공백·금지어·공란·중복</p>
+          </div>
 
-        <div className="rounded-2xl border border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/25 p-3">
-          <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
-            <AlertTriangle size={12} />
-            <span>확인 권장</span>
-          </p>
-          <p className="text-xl font-black text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">
-            {warnCount}건
-          </p>
-          <p className="text-[10px] text-amber-700/80 dark:text-amber-400">어미·오탈자·유사·연도</p>
-        </div>
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/25 p-3">
+            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1">
+              <AlertTriangle size={12} />
+              <span>확인 권장</span>
+            </p>
+            <p className="text-xl font-black text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">
+              {warnCount}건
+            </p>
+            <p className="text-[10px] text-amber-700/80 dark:text-amber-400">어미·오탈자·유사·연도</p>
+          </div>
 
-        <div className="surface-subtle border rounded-2xl p-3">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">띄어쓰기·서식</p>
-          <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
-            {spacingCount}건
-          </p>
-          <p className="text-[10px] text-teal-700 dark:text-teal-300 font-semibold">
-            자동 교정 가능 {autoFixableCount}건
-          </p>
-        </div>
+          <div className="surface-subtle border rounded-2xl p-3">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">띄어쓰기·서식</p>
+            <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {spacingCount}건
+            </p>
+            <p className="text-[10px] text-teal-700 dark:text-teal-300 font-semibold">
+              {autoFixableCount > spacingAutoFixableCount
+                ? `서식 ${spacingAutoFixableCount}건 · 전체 자동 ${autoFixableCount}건`
+                : `자동 교정 가능 ${spacingAutoFixableCount}건`}
+            </p>
+          </div>
 
-        <div className="surface-subtle border rounded-2xl p-3">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">문법·내용 오류</p>
-          <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
-            {grammarContentCount}건
-          </p>
-          <p className="text-[10px] text-indigo-600 dark:text-indigo-300 font-semibold">
-            AI 심층 완료 {aiAuditedCount}/{records.length}
-          </p>
-        </div>
+          <div className="surface-subtle border rounded-2xl p-3">
+            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">문법·내용 오류</p>
+            <p className="text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {grammarContentCount}건
+            </p>
+            <p className="text-[10px] text-indigo-600 dark:text-indigo-300 font-semibold">
+              AI 심층 완료 {aiAuditedCount}/{activeRecordsCount}
+            </p>
+          </div>
 
-        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/25 p-3">
-          <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">수정 반영</p>
-          <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
-            {editedRecordCount}건
-          </p>
-          <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400">NEIS 붙여넣기 준비됨</p>
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/25 p-3">
+            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">수정 반영</p>
+            <p className="text-xl font-black text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
+              {editedRecordCount}건
+            </p>
+            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-400">NEIS 붙여넣기 준비됨</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 주요 액션 바 */}
       <div className="surface-subtle border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
