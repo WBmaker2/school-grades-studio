@@ -288,7 +288,7 @@ export function GradeSelectionScreen({
 
       <footer className="text-center text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2 py-2">
         <ShieldCheck size={14} className="text-indigo-600 dark:text-indigo-400" />
-        <span>모든 작업은 현재 브라우저에만 보관되고 API 키는 기본으로 창을 닫으면 지워지며, 외부 서버로 저장되지 않습니다.</span>
+        <span>모든 작업과 API 키는 현재 브라우저에만 안전하게 보관되며 외부 서버로 저장되지 않습니다.</span>
       </footer>
     </div>
   );

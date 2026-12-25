@@ -183,11 +183,7 @@ export interface CustomCurriculumEntry {
 
 export type GradeCurriculumMap = Record<string, CurriculumStandard[]>;
 
-/**
- * tab: 창을 닫으면 키만 지움(기본), session: 공용 PC 보안 모드(검수 임시저장도 남기지 않음),
- * local: 이 브라우저에 키를 계속 저장
- */
-export type ApiKeyStorageMode = 'tab' | 'session' | 'local';
+export type ApiKeyStorageMode = 'local' | 'session';
 
 export interface SentenceHistoryEntry {
   previous: string;

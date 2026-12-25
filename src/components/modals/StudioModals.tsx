@@ -155,9 +155,7 @@ export function StudioModals({ config, onCopy }: StudioModalsProps) {
             message: nextKey
               ? nextMode === 'session'
                 ? 'Gemini API 키가 공용 PC 보안 모드(세션 전용)로 저장되었습니다.'
-                : nextMode === 'tab'
-                  ? 'Gemini API 키를 저장했습니다. 창을 닫으면 자동으로 지워집니다.'
-                  : 'Gemini API 키가 이 브라우저에 저장되었습니다.'
+                : 'Gemini API 키가 저장되었습니다.'
               : '저장된 API 키를 삭제했습니다.',
           });
         }}
